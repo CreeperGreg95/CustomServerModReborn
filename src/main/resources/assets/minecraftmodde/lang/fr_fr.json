@@ -1,0 +1,23 @@
+{
+  "item.minecraftmodde.rb_item": ".",
+  "subtitles.hungryforthechase": "Hymne National de l'Europe",
+  "itemGroup.tabcountries": "Pays",
+  "block.minecraftmodde.panneau_rue": "Panneau de Rue",
+  "block.minecraftmodde.roubaix_city_open": "Roubaix City Début Ville",
+  "block.minecraftmodde.roubaix_city_closed": "Roubaix City Fin Ville",
+  "item.minecraftmodde.hungry_for_the_chase": "Hungry For The Chase",
+  "item.minecraftmodde.rbx_item_2": "..",
+  "block.minecraftmodde.centre_ville_direction_panneau_droit": "Centre Ville Direction Panneau Droit",
+  "subtitles.nationalanthemofeurope": "Hymne National de l'Europe",
+  "itemGroup.tab_city": "Ville",
+  "itemGroup.tab_highway": "Autoroute",
+  "item.minecraftmodde.hungry_for_the_chase.desc": "National Anthem of Europe",
+  "block.minecraftmodde.country_france_limit": "Country France Limit",
+  "block.minecraftmodde.centre_ville_direction_panneau": "Panneau de direction Centre Ville",
+  "item.minecraftmodde.panneau_modifier": "Modificateur de panneau",
+  "block.minecraftmodde.highway_poteau" : "Poteau d'autoroute",
+  "block.minecraftmodde.highway_angle_poteau" : "Coin de poteau d'autoroute",
+  "block.minecraftmodde.highway_pied_poteau" : "Pied de poteau d'autoroute",
+  "block.minecraftmodde.panneau_poteau" : "Poteau de Panneau",
+  "block.minecraftmodde.semi_poteau_panneau" : "Demi Poteau de Panneau"
+}

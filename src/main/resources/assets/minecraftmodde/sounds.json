@@ -1,0 +1,12 @@
+{
+  "nationalanthemofeurope": {
+    "category": "music",
+    "subtitle": "subtitles.nationalanthemofeurope",
+    "sounds": [
+      {
+        "name": "minecraftmodde:hungryforthechase",
+        "stream": true
+      }
+    ]
+  }
+}

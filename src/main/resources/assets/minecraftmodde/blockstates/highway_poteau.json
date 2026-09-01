@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "axis=y": { "model": "minecraftmodde:block/highway_poteau" },
+    "axis=x": { "model": "minecraftmodde:block/highway_poteau", "x": 90, "y": 90 },
+    "axis=z": { "model": "minecraftmodde:block/highway_poteau", "x": 90 }
+  }
+}

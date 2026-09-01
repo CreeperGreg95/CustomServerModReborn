@@ -1,0 +1,17 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "sign": "minecraftmodde:blocks/panneau_bleu_autoroute",
+    "particle": "minecraftmodde:blocks/panneau_bleu_autoroute"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 15.2],
+      "to": [16, 16, 15.9],
+      "faces": {
+        "north": { "uv": [0, 0, 16, 16], "texture": "#sign" },
+        "south": { "uv": [0, 0, 16, 16], "texture": "#sign" }
+      }
+    }
+  ]
+}

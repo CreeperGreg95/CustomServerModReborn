@@ -1,0 +1,11 @@
+{
+  "parent": "minecraftmodde:custom/roubaixcityclosed",
+  "textures": {
+    "all": "minecraftmodde:blocks/rbxclosed",
+    "particle": "minecraftmodde:blocks/rbxclosed",
+    "0": "minecraftmodde:blocks/quartzpillar",
+    "1": "minecraftmodde:blocks/quartzpillartop",
+    "2": "minecraftmodde:blocks/ironblock",
+    "3": "minecraftmodde:blocks/roubaixcity"
+  }
+}

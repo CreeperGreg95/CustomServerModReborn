@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "minecraftmodde:block/roubaix_city_closed" },
+    "facing=south": { "model": "minecraftmodde:block/roubaix_city_closed", "y": 180 },
+    "facing=west":  { "model": "minecraftmodde:block/roubaix_city_closed", "y": 270 },
+    "facing=east":  { "model": "minecraftmodde:block/roubaix_city_closed", "y": 90 }
+  }
+}

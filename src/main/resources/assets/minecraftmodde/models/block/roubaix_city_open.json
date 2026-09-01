@@ -1,0 +1,11 @@
+{
+  "parent": "minecraftmodde:custom/roubaixcityopen",
+  "textures": {
+    "all": "minecraftmodde:blocks/rbxopen",
+    "particle": "minecraftmodde:blocks/rbxopen",
+    "0": "minecraftmodde:blocks/quartzpillar",
+    "1": "minecraftmodde:blocks/quartzpillartop",
+    "2": "minecraftmodde:blocks/ironblock",
+    "3": "minecraftmodde:blocks/roubaixcity"
+  }
+}

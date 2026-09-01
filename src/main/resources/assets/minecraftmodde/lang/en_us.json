@@ -1,0 +1,23 @@
+{
+  "item.minecraftmodde.rb_item": ".",
+  "subtitles.hungryforthechase": "National Anthem of Europe",
+  "itemGroup.tabcountries": "Countries",
+  "block.minecraftmodde.panneau_rue": "Street Sign",
+  "block.minecraftmodde.roubaix_city_open": "Roubaix City Entry City",
+  "block.minecraftmodde.roubaix_city_closed": "Roubaix City End City",
+  "item.minecraftmodde.hungry_for_the_chase": "National Anthem of Europe",
+  "item.minecraftmodde.rbx_item_2": "..",
+  "block.minecraftmodde.centre_ville_direction_panneau_droit": "Centre Ville Straight Direction",
+  "subtitles.nationalanthemofeurope": "National Anthem of Europe",
+  "itemGroup.tab_city": "City",
+  "itemGroup.tab_highway": "Highway",
+  "item.minecraftmodde.hungry_for_the_chase.desc": "Hungry For The Chase",
+  "block.minecraftmodde.country_france_limit": "Country France Limit",
+  "block.minecraftmodde.centre_ville_direction_panneau": "Centre Ville Direction",
+  "item.minecraftmodde.panneau_modifier": "Panneau Modifier",
+  "block.minecraftmodde.highway_poteau" : "Highway Pole",
+  "block.minecraftmodde.highway_angle_poteau" : "Highway Corner Pole",
+  "block.minecraftmodde.highway_pied_poteau" : "Highway Base Pole",
+  "block.minecraftmodde.panneau_poteau" : "Sign Pole",
+  "block.minecraftmodde.semi_poteau_panneau" : "Semi Sign Pole"
+}

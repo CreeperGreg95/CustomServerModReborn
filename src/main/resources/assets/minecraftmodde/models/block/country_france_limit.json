@@ -1,0 +1,8 @@
+{
+  "parent": "minecraftmodde:custom/continenteurope",
+  "textures": {
+    "all": "minecraftmodde:blocks/e39",
+    "particle": "minecraftmodde:blocks/e39",
+    "0": "minecraftmodde:blocks/e39"
+  }
+}

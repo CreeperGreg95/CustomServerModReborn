@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "minecraftmodde:block/poteau_panneau"
+    },
+    "facing=east": {
+      "model": "minecraftmodde:block/poteau_panneau",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "minecraftmodde:block/poteau_panneau",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "minecraftmodde:block/poteau_panneau",
+      "y": 270
+    }
+  }
+}

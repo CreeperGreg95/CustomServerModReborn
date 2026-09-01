@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "minecraftmodde:block/panneau_autoroute" },
+    "facing=south": { "model": "minecraftmodde:block/panneau_autoroute", "y": 180 },
+    "facing=east": { "model": "minecraftmodde:block/panneau_autoroute", "y": 90 },
+    "facing=west": { "model": "minecraftmodde:block/panneau_autoroute", "y": 270 }
+  }
+}

@@ -1,0 +1,50 @@
+{
+	"format_version": "1.9.0",
+	"credit": "Made with Blockbench",
+	"ambientocclusion": false,
+	"textures": {
+		"0": "green",
+		"particle": "green"
+	},
+	"elements": [
+		{
+			"name": "corps",
+			"from": [-2, 4.5, 3],
+			"to": [16, 13.5, 3.5],
+			"faces": {
+				"north": {"uv": [0.30665, 3.0124, 15.87373, 12.98647], "texture": "#0"},
+				"south": {"uv": [15.84667, 2.97632, 0.31567, 12.96843], "texture": "#0"}
+			}
+		},
+		{
+			"name": "rail_dos",
+			"from": [0, 6.5, 3.5],
+			"to": [16, 7.3, 4],
+			"rotation": {"angle": 0, "axis": "y", "origin": [2, -1, 0]},
+			"color": 3,
+			"faces": {
+				"north": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"east": {"uv": [1.5, 1.2, 2, 2], "texture": "#missing"},
+				"south": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"west": {"uv": [0, 1.2, 0.5, 2], "texture": "#missing"},
+				"up": {"uv": [0, 0, 16, 0.5], "texture": "#missing"},
+				"down": {"uv": [0, 1.5, 16, 2], "texture": "#missing"}
+			}
+		},
+		{
+			"name": "rail_dos",
+			"from": [0, 10.5, 3.5],
+			"to": [16, 11.3, 4],
+			"rotation": {"angle": 0, "axis": "y", "origin": [2, 3, 0]},
+			"color": 3,
+			"faces": {
+				"north": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"east": {"uv": [1.5, 1.2, 2, 2], "texture": "#missing"},
+				"south": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"west": {"uv": [0, 1.2, 0.5, 2], "texture": "#missing"},
+				"up": {"uv": [0, 0, 16, 0.5], "texture": "#missing"},
+				"down": {"uv": [0, 1.5, 16, 2], "texture": "#missing"}
+			}
+		}
+	]
+}

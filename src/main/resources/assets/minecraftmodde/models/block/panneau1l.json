@@ -1,0 +1,43 @@
+{
+	"format_version": "1.9.0",
+	"credit": "Made with Blockbench",
+	"ambientocclusion": false,
+	"textures": {
+		"0": "green",
+		"particle": "green"
+	},
+	"elements": [
+		{
+			"name": "corps",
+			"from": [-2, 5, 3],
+			"to": [16, 11, 3.5],
+			"faces": {
+				"north": {"uv": [0.34273, 3.06426, 15.84667, 12.9425], "texture": "#0"},
+				"south": {"uv": [15.8106, 3.0575, 0.3788, 12.97858], "texture": "#0"}
+			}
+		},
+		{
+			"name": "rail_dos",
+			"from": [-2, 7.5, 3.05],
+			"to": [16, 8.3, 4.05],
+			"color": 3,
+			"faces": {
+				"north": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"east": {"uv": [1.5, 1.2, 2, 2], "texture": "#missing"},
+				"south": {"uv": [0, 1.2, 16, 2], "texture": "#missing"},
+				"west": {"uv": [0, 1.2, 0.5, 2], "texture": "#missing"},
+				"up": {"uv": [0, 0, 16, 0.5], "texture": "#missing"},
+				"down": {"uv": [0, 1.5, 16, 2], "texture": "#missing"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"rotation": [-180, 0, -180],
+			"translation": [0, 2.75, -2.5]
+		},
+		"thirdperson_lefthand": {
+			"translation": [0, 1.25, 6.75]
+		}
+	}
+}

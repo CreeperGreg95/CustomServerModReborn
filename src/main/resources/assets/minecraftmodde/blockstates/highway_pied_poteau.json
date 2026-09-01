@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "minecraftmodde:block/highway_pied_poteau" },
+    "facing=east":  { "model": "minecraftmodde:block/highway_pied_poteau", "y": 90 },
+    "facing=south": { "model": "minecraftmodde:block/highway_pied_poteau", "y": 180 },
+    "facing=west":  { "model": "minecraftmodde:block/highway_pied_poteau", "y": 270 }
+  }
+}
