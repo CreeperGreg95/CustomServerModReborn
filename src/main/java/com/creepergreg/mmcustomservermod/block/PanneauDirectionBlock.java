@@ -3,6 +3,7 @@ package com.creepergreg.mmcustomservermod.block;
 import com.creepergreg.mmcustomservermod.client.gui.PanneauDirectionScreen;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauDirectionTileEntity;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockRenderType;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalBlock;
 import net.minecraft.client.Minecraft;
@@ -20,12 +21,13 @@ import net.minecraft.world.IBlockReader;
 import net.minecraft.world.World;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
-import net.minecraft.block.BlockRenderType;
 
 import javax.annotation.Nullable;
 
 public class PanneauDirectionBlock extends HorizontalBlock {
-    protected static final VoxelShape SHAPE = Block.box(6.0D, 0.0D, 6.0D, 10.0D, 16.0D, 10.0D);
+
+    // Hitbox du mât par défaut (2x2 pixels au sol)
+    protected static final VoxelShape SHAPE_POLE = Block.box(7.0D, 0.0D, 7.0D, 9.0D, 8.0D, 9.0D);
 
     public PanneauDirectionBlock(Properties properties) {
         super(properties);
@@ -42,9 +44,37 @@ public class PanneauDirectionBlock extends HorizontalBlock {
         return new PanneauDirectionTileEntity();
     }
 
+    // ── Hitbox de Sélection (Englobe parfaitement le mât à n'importe quel angle) ──
     @Override
     public VoxelShape getShape(BlockState state, IBlockReader world, BlockPos pos, ISelectionContext context) {
-        return SHAPE;
+        TileEntity te = world.getBlockEntity(pos);
+        if (te instanceof PanneauDirectionTileEntity) {
+            PanneauDirectionTileEntity tile = (PanneauDirectionTileEntity) te;
+            int   poleHeight = Math.max(1, tile.getPoleHeight());
+            float yaw        = tile.getRotationYaw();
+
+            // 1. Hauteur exacte jusqu'à la bague/centre du panneau
+            double maxY = 8.0D + (poleHeight - 1) * 16.0D;
+
+            // 2. Calcul de l'enveloppe exacte avec marge pour la diagonale
+            double rad      = Math.toRadians(yaw);
+            double halfSize = 1.30D; // Marge pour englober la diagonale du mât à 45°
+            double ext      = halfSize * (Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad)));
+
+            double minX = 8.0D - ext;
+            double maxX = 8.0D + ext;
+            double minZ = 8.0D - ext;
+            double maxZ = 8.0D + ext;
+
+            return Block.box(minX, 0.0D, minZ, maxX, maxY, maxZ);
+        }
+        return SHAPE_POLE;
+    }
+
+    // ── Collision physique (le joueur marche autour du poteau) ──────────────
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, IBlockReader world, BlockPos pos, ISelectionContext context) {
+        return getShape(state, world, pos, context);
     }
 
     @Override
@@ -59,7 +89,7 @@ public class PanneauDirectionBlock extends HorizontalBlock {
 
     @Override
     public BlockRenderType getRenderShape(BlockState state) {
-        return BlockRenderType.MODEL; // Affiche le vrai poteau 3D de Blockbench
+        return BlockRenderType.INVISIBLE; // Le Renderer gère le rendu dynamique
     }
 
     @Override

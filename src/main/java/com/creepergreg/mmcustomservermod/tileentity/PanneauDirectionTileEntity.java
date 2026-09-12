@@ -12,16 +12,18 @@ public class PanneauDirectionTileEntity extends TileEntity {
     private int arrowDirection = 1; // 0: Sans flèche, 1: Droite ->, 2: Gauche <-
     private int bgType = 0;         // 0: Vert, 1: Blanc, 2: Bleu
     private int cartoucheType = 1;  // 0: Aucun, 1: D, 2: A/N, 3: C, 4: E
-    private String cartoucheText = "D 658";
+    private String cartoucheText = "";
     private int lineCount = 1;      // 1, 2 ou 3 lignes
-    private String line1 = "CAEN";
+    private String line1 = "";
     private String line2 = "";
     private String line3 = "";
     private boolean isPointOfInterest = false;
     private int iconType = 0;
-
-    // 🟢 Hauteur du poteau : 1 (base), 2 (+1 bloc), 3 (+2 blocs)
     private int poleHeight = 1;
+
+    // 🟢 Flèche intérieure personnalisée
+    private int customArrowType = 0;     // 0: Aucune, 1: Fixe Gauche, 2: Fixe Droite
+    private float customArrowAngle = 0.0F; // Angle de rotation (0° à 360°)
 
     public PanneauDirectionTileEntity() {
         super(ModTileEntities.PANNEAU_DIRECTION.get());
@@ -42,6 +44,8 @@ public class PanneauDirectionTileEntity extends TileEntity {
         tag.putBoolean("IsPOI", isPointOfInterest);
         tag.putInt("IconType", iconType);
         tag.putInt("PoleHeight", poleHeight);
+        tag.putInt("CustomArrowType", customArrowType);
+        tag.putFloat("CustomArrowAngle", customArrowAngle);
         return tag;
     }
 
@@ -60,6 +64,8 @@ public class PanneauDirectionTileEntity extends TileEntity {
         this.isPointOfInterest = tag.getBoolean("IsPOI");
         this.iconType = tag.getInt("IconType");
         this.poleHeight = Math.max(1, Math.min(3, tag.contains("PoleHeight") ? tag.getInt("PoleHeight") : 1));
+        this.customArrowType = tag.getInt("CustomArrowType");
+        this.customArrowAngle = tag.getFloat("CustomArrowAngle");
     }
 
     @Override
@@ -79,14 +85,12 @@ public class PanneauDirectionTileEntity extends TileEntity {
 
     @Override
     public net.minecraft.util.math.AxisAlignedBB getRenderBoundingBox() {
-        // Rend la boîte de rendu infinie : le panneau ne disparaît plus quand on lève les yeux
         return INFINITE_EXTENT_AABB;
     }
 
     // Getters & Setters
     public int getPoleHeight() { return poleHeight; }
     public void setPoleHeight(int height) { this.poleHeight = Math.max(1, Math.min(3, height)); }
-
     public float getRotationYaw() { return rotationYaw; }
     public void setRotationYaw(float yaw) { this.rotationYaw = yaw; }
     public int getArrowDirection() { return arrowDirection; }
@@ -105,4 +109,9 @@ public class PanneauDirectionTileEntity extends TileEntity {
     public void setPointOfInterest(boolean poi) { this.isPointOfInterest = poi; }
     public int getIconType() { return iconType; }
     public void setIconType(int icon) { this.iconType = icon; }
+
+    public int getCustomArrowType() { return customArrowType; }
+    public void setCustomArrowType(int type) { this.customArrowType = type; }
+    public float getCustomArrowAngle() { return customArrowAngle; }
+    public void setCustomArrowAngle(float angle) { this.customArrowAngle = angle; }
 }

@@ -14,10 +14,13 @@ public class SavePanneauDirectionPacket {
     private final int arrow, bgType, cartoucheType, lineCount, iconType, poleHeight;
     private final String cartoucheText, line1, line2, line3;
     private final boolean isPOI;
+    private final int customArrowType;
+    private final float customArrowAngle;
 
     public SavePanneauDirectionPacket(BlockPos pos, float yaw, int arrow, int bgType, int cartoucheType,
                                       String cartoucheText, int lineCount, String line1, String line2,
-                                      String line3, boolean isPOI, int iconType, int poleHeight) {
+                                      String line3, boolean isPOI, int iconType, int poleHeight,
+                                      int customArrowType, float customArrowAngle) {
         this.pos = pos;
         this.yaw = yaw;
         this.arrow = arrow;
@@ -31,6 +34,8 @@ public class SavePanneauDirectionPacket {
         this.isPOI = isPOI;
         this.iconType = iconType;
         this.poleHeight = poleHeight;
+        this.customArrowType = customArrowType;
+        this.customArrowAngle = customArrowAngle;
     }
 
     public static void encode(SavePanneauDirectionPacket msg, PacketBuffer buf) {
@@ -47,6 +52,8 @@ public class SavePanneauDirectionPacket {
         buf.writeBoolean(msg.isPOI);
         buf.writeInt(msg.iconType);
         buf.writeInt(msg.poleHeight);
+        buf.writeInt(msg.customArrowType);
+        buf.writeFloat(msg.customArrowAngle);
     }
 
     public static SavePanneauDirectionPacket decode(PacketBuffer buf) {
@@ -63,7 +70,9 @@ public class SavePanneauDirectionPacket {
                 buf.readUtf(32767),
                 buf.readBoolean(),
                 buf.readInt(),
-                buf.readInt()
+                buf.readInt(),
+                buf.readInt(),
+                buf.readFloat()
         );
     }
 
@@ -83,6 +92,8 @@ public class SavePanneauDirectionPacket {
                     tile.setPointOfInterest(msg.isPOI);
                     tile.setIconType(msg.iconType);
                     tile.setPoleHeight(msg.poleHeight);
+                    tile.setCustomArrowType(msg.customArrowType);
+                    tile.setCustomArrowAngle(msg.customArrowAngle);
 
                     tile.setChanged();
                     tile.getLevel().sendBlockUpdated(msg.pos, tile.getBlockState(), tile.getBlockState(), 3);
