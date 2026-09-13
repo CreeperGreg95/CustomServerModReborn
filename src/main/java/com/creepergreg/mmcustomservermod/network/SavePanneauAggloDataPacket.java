@@ -1,0 +1,80 @@
+package com.creepergreg.mmcustomservermod.network;
+
+import com.creepergreg.mmcustomservermod.tileentity.PanneauAggloTileEntity;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.server.ServerWorld;
+import net.minecraftforge.fml.network.NetworkEvent;
+
+import java.util.function.Supplier;
+
+public class SavePanneauAggloDataPacket {
+    private final BlockPos pos;
+    private final String mainText;
+    private final String subText;
+    private final String cartoucheText;
+    private final boolean isExit;
+    private final boolean showCartouche;
+    private final int cartoucheType;
+    private final int poleHeight;
+
+    public SavePanneauAggloDataPacket(BlockPos pos, String mainText, String subText, String cartoucheText,
+                                      boolean isExit, boolean showCartouche, int cartoucheType, int poleHeight) {
+        this.pos = pos;
+        this.mainText = mainText;
+        this.subText = subText;
+        this.cartoucheText = cartoucheText;
+        this.isExit = isExit;
+        this.showCartouche = showCartouche;
+        this.cartoucheType = cartoucheType;
+        this.poleHeight = poleHeight;
+    }
+
+    public static void encode(SavePanneauAggloDataPacket msg, PacketBuffer buf) {
+        buf.writeBlockPos(msg.pos);
+        buf.writeUtf(msg.mainText);
+        buf.writeUtf(msg.subText);
+        buf.writeUtf(msg.cartoucheText);
+        buf.writeBoolean(msg.isExit);
+        buf.writeBoolean(msg.showCartouche);
+        buf.writeInt(msg.cartoucheType);
+        buf.writeInt(msg.poleHeight);
+    }
+
+    public static SavePanneauAggloDataPacket decode(PacketBuffer buf) {
+        return new SavePanneauAggloDataPacket(
+                buf.readBlockPos(),
+                buf.readUtf(32767),
+                buf.readUtf(32767),
+                buf.readUtf(32767),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readInt(),
+                buf.readInt()
+        );
+    }
+
+    public static void handle(SavePanneauAggloDataPacket msg, Supplier<NetworkEvent.Context> ctx) {
+        ctx.get().enqueueWork(() -> {
+            if (ctx.get().getSender() != null) {
+                ServerWorld world = ctx.get().getSender().getLevel();
+                if (world.isLoaded(msg.pos)) {
+                    TileEntity te = world.getBlockEntity(msg.pos);
+                    if (te instanceof PanneauAggloTileEntity) {
+                        PanneauAggloTileEntity sign = (PanneauAggloTileEntity) te;
+                        sign.setMainText(msg.mainText);
+                        sign.setSubText(msg.subText);
+                        sign.setCartoucheText(msg.cartoucheText);
+                        sign.setExit(msg.isExit);
+                        sign.setShowCartouche(msg.showCartouche);
+                        sign.setCartoucheType(msg.cartoucheType);
+                        sign.setPoleHeight(msg.poleHeight);
+                        world.sendBlockUpdated(msg.pos, sign.getBlockState(), sign.getBlockState(), 3);
+                    }
+                }
+            }
+        });
+        ctx.get().setPacketHandled(true);
+    }
+}
