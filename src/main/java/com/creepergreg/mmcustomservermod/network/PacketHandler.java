@@ -1,6 +1,6 @@
 package com.creepergreg.mmcustomservermod.network;
 
-import com.creepergreg.mmcustomservermod.SavePanneauDataPacket;
+import com.creepergreg.mmcustomservermod.network.SavePanneauAggloDataPacket;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauRueTileEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.PacketBuffer;
@@ -40,6 +40,16 @@ public class PacketHandler {
                 SavePanneauDirectionPacket::decode,
                 SavePanneauDirectionPacket::handle
         );
+
+        INSTANCE.registerMessage(
+                id++, // ou ton compteur d'ID
+                SavePanneauAggloDataPacket.class,
+                SavePanneauAggloDataPacket::encode,
+                SavePanneauAggloDataPacket::decode,
+                SavePanneauAggloDataPacket::handle
+        );
+
+        INSTANCE.registerMessage(id++, SaveScreenDataPacket.class, SaveScreenDataPacket::encode, SaveScreenDataPacket::decode, SaveScreenDataPacket::handle);
 
         INSTANCE.registerMessage(id++, PanneauAutoroutePacket.class, PanneauAutoroutePacket::encode, PanneauAutoroutePacket::decode, PanneauAutoroutePacket::handle);
     }
