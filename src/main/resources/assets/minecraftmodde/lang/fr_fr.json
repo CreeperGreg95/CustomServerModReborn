@@ -19,5 +19,6 @@
   "block.minecraftmodde.highway_angle_poteau" : "Coin de poteau d'autoroute",
   "block.minecraftmodde.highway_pied_poteau" : "Pied de poteau d'autoroute",
   "block.minecraftmodde.panneau_poteau" : "Poteau de Panneau",
-  "block.minecraftmodde.semi_poteau_panneau" : "Demi Poteau de Panneau"
+  "block.minecraftmodde.semi_poteau_panneau" : "Demi Poteau de Panneau",
+  "block.minecraftmodde.panneau_agglo": "Panneau d'agglomération"
 }

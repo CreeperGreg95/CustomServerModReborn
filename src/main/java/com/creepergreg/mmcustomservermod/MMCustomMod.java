@@ -33,11 +33,40 @@ public class MMCustomMod {
 
         bus.addListener(this::clientSetup);
 
+        MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
+
         PacketHandler.register();
         ContainerInit.CONTAINERS.register(bus);
         ModTileEntities.TILE_ENTITIES.register(bus);
 
         MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    private void onPlayerLoggedIn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getPlayer() instanceof net.minecraft.entity.player.ServerPlayerEntity) {
+            net.minecraft.entity.player.ServerPlayerEntity player = (net.minecraft.entity.player.ServerPlayerEntity) event.getPlayer();
+            // Vérifie et livre les émeraudes gagnées sur le site
+            com.creepergreg.mmcustomservermod.logic.QuizManager.checkPendingEmeralds(player);
+        }
+    }
+
+    private void registerCommands(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(
+                net.minecraft.command.Commands.literal("quiz")
+                        .executes(context -> {
+                            if (context.getSource().getEntity() instanceof net.minecraft.entity.player.ServerPlayerEntity) {
+                                net.minecraft.entity.player.ServerPlayerEntity player = (net.minecraft.entity.player.ServerPlayerEntity) context.getSource().getEntity();
+
+                                // Message direct dans le chat
+                                player.sendMessage(new net.minecraft.util.text.StringTextComponent("§e[MMS] Connexion au serveur de quiz..."), player.getUUID());
+
+                                // Appel de la logique du quiz
+                                com.creepergreg.mmcustomservermod.logic.QuizManager.requestQuiz(player);
+                            }
+                            return 1;
+                        })
+        );
     }
 
     private void clientSetup(final FMLClientSetupEvent event) {
@@ -49,6 +78,11 @@ public class MMCustomMod {
         event.enqueueWork(() -> {
             ClientRegistry.bindTileEntityRenderer(ModTileEntities.PANNEAU_AUTOROUTE.get(), PanneauAutorouteRenderer::new);
             ClientRegistry.bindTileEntityRenderer(ModTileEntities.PANNEAU_AGGLO_TE.get(), PanneauAggloRenderer::new);
+
+            // Dans votre méthode de setup / FMLCommonSetupEvent :
+            event.enqueueWork(() -> {
+                com.creepergreg.mmcustomservermod.network.ModNetwork.registerPackets();
+            });
 
             ScreenManager.register(ContainerInit.PANNEAU_AUTOROUTE_GUI.get(), PanneauAutorouteScreen::new);
             ScreenManager.register(ContainerInit.PANNEAU_GUI.get(), PanneauRueScreen::new);
