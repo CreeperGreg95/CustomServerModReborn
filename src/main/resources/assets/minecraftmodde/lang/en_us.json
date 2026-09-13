@@ -19,5 +19,6 @@
   "block.minecraftmodde.highway_angle_poteau" : "Highway Corner Pole",
   "block.minecraftmodde.highway_pied_poteau" : "Highway Base Pole",
   "block.minecraftmodde.panneau_poteau" : "Sign Pole",
-  "block.minecraftmodde.semi_poteau_panneau" : "Semi Sign Pole"
+  "block.minecraftmodde.semi_poteau_panneau" : "Semi Sign Pole",
+  "block.minecraftmodde.panneau_agglo": "Town sign"
 }
