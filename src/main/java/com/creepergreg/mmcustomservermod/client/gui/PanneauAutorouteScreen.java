@@ -9,6 +9,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.screen.inventory.ContainerScreen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.widget.button.Button;
+import net.minecraft.client.gui.widget.button.CheckboxButton;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.ITextComponent;
@@ -18,6 +19,7 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
     private static final ResourceLocation TEXTURE = new ResourceLocation("minecraftmodde", "textures/screens/gui_panneau_autoroute.png");
 
     private TextFieldWidget nvF, lvF, bgF, bdF, d1F, d2F, d3F, cartF, distF;
+    private CheckboxButton lockedCheckbox;
     private boolean showDist;
     private int type = 1;
 
@@ -34,20 +36,16 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         PanneauAutorouteTileEntity te = (PanneauAutorouteTileEntity) this.minecraft.level.getBlockEntity(this.menu.pos);
 
         int x = this.leftPos + 10;
-        // Champs numériques (droite)
         nvF = new TextFieldWidget(font, leftPos + 120, topPos + 30, 40, 14, new StringTextComponent(""));
         lvF = new TextFieldWidget(font, leftPos + 120, topPos + 45, 40, 14, new StringTextComponent(""));
         bgF = new TextFieldWidget(font, leftPos + 120, topPos + 60, 40, 14, new StringTextComponent(""));
         bdF = new TextFieldWidget(font, leftPos + 120, topPos + 75, 40, 14, new StringTextComponent(""));
 
-        // Destinations (bas)
         d1F = new TextFieldWidget(font, x, topPos + 110, 155, 14, new StringTextComponent(""));
         d2F = new TextFieldWidget(font, x, topPos + 125, 155, 14, new StringTextComponent(""));
         d3F = new TextFieldWidget(font, x, topPos + 140, 155, 14, new StringTextComponent(""));
 
-        // Cartouche & Distance
         cartF = new TextFieldWidget(font, x, topPos + 170, 40, 14, new StringTextComponent(""));
-        // Optionnel : remet le texte en blanc dès qu'on tape dedans
         cartF.setResponder(s -> cartF.setTextColor(0xFFFFFF));
 
         distF = new TextFieldWidget(font, x + 50, topPos + 170, 40, 14, new StringTextComponent(""));
@@ -70,10 +68,16 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         this.addWidget(d1F); this.addWidget(d2F); this.addWidget(d3F);
         this.addWidget(cartF); this.addWidget(distF);
 
-        this.addButton(new Button(leftPos + 38, topPos + 195, 100, 20, new StringTextComponent("CONSTRUIRE"), b -> {
+        // Coche Bloqué (à gauche)
+        this.lockedCheckbox = this.addButton(new CheckboxButton(
+                leftPos + 10, topPos + 195, 72, 20,
+                new StringTextComponent("Bloquer"),
+                te != null && te.isLocked()
+        ));
+
+        // Bouton CONSTRUIRE (à droite)
+        this.addButton(new Button(leftPos + 86, topPos + 195, 80, 20, new StringTextComponent("CONSTRUIRE"), b -> {
             saveAndSend();
-            // Ne mettez pas "this.onClose()" ici, car saveAndSend s'en occupe
-            // uniquement si les données sont valides !
         }));
     }
 
@@ -81,32 +85,27 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         boolean hasError = false;
         String cartValue = cartF.getValue().trim();
 
-        // 1. Validation de la Cartouche (1 lettre + au moins 1 chiffre)
         if (!cartValue.matches("^[a-zA-Z][0-9]+$")) {
-            cartF.setTextColor(0xFF5555); // Rouge clair (Minecraft error color)
+            cartF.setTextColor(0xFF5555);
             hasError = true;
         }
 
         try {
-            // 2. Validation des autres champs numériques
-            // On parse tout pour vérifier la validité
             int nv = Integer.parseInt(nvF.getValue());
             int lv = Integer.parseInt(lvF.getValue());
             int bg = Integer.parseInt(bgF.getValue());
             int bd = Integer.parseInt(bdF.getValue());
             int dist = Integer.parseInt(distF.getValue());
 
-            // Si la cartouche est bonne, on envoie
             if (!hasError) {
                 PacketHandler.INSTANCE.sendToServer(new PanneauAutoroutePacket(
-                        menu.pos, type, nv, lv, bg, bd, d1F.getValue(), d2F.getValue(), d3F.getValue(), cartValue, dist, dist > 0
+                        menu.pos, type, nv, lv, bg, bd, d1F.getValue(), d2F.getValue(), d3F.getValue(),
+                        cartValue, dist, dist > 0, this.lockedCheckbox.selected()
                 ));
-                this.onClose(); // On ferme le GUI uniquement si tout est correct
+                this.onClose();
             }
 
         } catch (NumberFormatException e) {
-            // Si un des champs numériques est vide ou contient des lettres
-            // On peut marquer tous les champs suspects en rouge
             if (!isNumeric(nvF.getValue())) nvF.setTextColor(0xFF5555);
             if (!isNumeric(lvF.getValue())) lvF.setTextColor(0xFF5555);
             if (!isNumeric(bgF.getValue())) bgF.setTextColor(0xFF5555);
@@ -115,7 +114,6 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         }
     }
 
-    // Petite méthode utilitaire à ajouter en bas de votre classe
     private boolean isNumeric(String str) {
         try {
             Integer.parseInt(str);
@@ -155,21 +153,17 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // Si la touche est Echap (256), on ferme normalement le GUI
         if (keyCode == 256) {
             this.minecraft.player.closeContainer();
             return true;
         }
 
-        // On vérifie si l'un des champs de texte est focalisé (isFocused)
-        // canConsumeInput() est une méthode pratique qui vérifie si le champ est focus et éditable
         if (nvF.canConsumeInput() || lvF.canConsumeInput() || bgF.canConsumeInput() ||
                 bdF.canConsumeInput() || d1F.canConsumeInput() || d2F.canConsumeInput() ||
                 d3F.canConsumeInput() || cartF.canConsumeInput() || distF.canConsumeInput()) {
 
-            // Si la touche pressée correspond à la touche d'inventaire (par défaut 'E')
             if (this.minecraft.options.keyInventory.matches(keyCode, scanCode)) {
-                return true; // On retourne true pour dire que l'événement est géré, donc le GUI ne se ferme pas
+                return true;
             }
         }
 

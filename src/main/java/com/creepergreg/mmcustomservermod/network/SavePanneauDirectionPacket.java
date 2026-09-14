@@ -1,6 +1,8 @@
 package com.creepergreg.mmcustomservermod.network;
 
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauDirectionTileEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
@@ -16,11 +18,12 @@ public class SavePanneauDirectionPacket {
     private final boolean isPOI;
     private final int customArrowType;
     private final float customArrowAngle;
+    private final boolean locked;
 
     public SavePanneauDirectionPacket(BlockPos pos, float yaw, int arrow, int bgType, int cartoucheType,
                                       String cartoucheText, int lineCount, String line1, String line2,
                                       String line3, boolean isPOI, int iconType, int poleHeight,
-                                      int customArrowType, float customArrowAngle) {
+                                      int customArrowType, float customArrowAngle, boolean locked) {
         this.pos = pos;
         this.yaw = yaw;
         this.arrow = arrow;
@@ -36,6 +39,7 @@ public class SavePanneauDirectionPacket {
         this.poleHeight = poleHeight;
         this.customArrowType = customArrowType;
         this.customArrowAngle = customArrowAngle;
+        this.locked = locked;
     }
 
     public static void encode(SavePanneauDirectionPacket msg, PacketBuffer buf) {
@@ -54,6 +58,7 @@ public class SavePanneauDirectionPacket {
         buf.writeInt(msg.poleHeight);
         buf.writeInt(msg.customArrowType);
         buf.writeFloat(msg.customArrowAngle);
+        buf.writeBoolean(msg.locked); // <-- Sérialisation
     }
 
     public static SavePanneauDirectionPacket decode(PacketBuffer buf) {
@@ -72,31 +77,45 @@ public class SavePanneauDirectionPacket {
                 buf.readInt(),
                 buf.readInt(),
                 buf.readInt(),
-                buf.readFloat()
+                buf.readFloat(),
+                buf.readBoolean() // <-- Désérialisation
         );
     }
 
     public static void handle(SavePanneauDirectionPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            if (ctx.get().getSender() != null) {
-                TileEntity te = ctx.get().getSender().level.getBlockEntity(msg.pos);
+            ServerPlayerEntity player = ctx.get().getSender();
+            if (player != null) {
+                TileEntity te = player.level.getBlockEntity(msg.pos);
                 if (te instanceof PanneauDirectionTileEntity) {
                     PanneauDirectionTileEntity tile = (PanneauDirectionTileEntity) te;
-                    tile.setRotationYaw(msg.yaw);
-                    tile.setArrowDirection(msg.arrow);
-                    tile.setBgType(msg.bgType);
-                    tile.setCartoucheType(msg.cartoucheType);
-                    tile.setCartoucheText(msg.cartoucheText);
-                    tile.setLineCount(msg.lineCount);
-                    tile.setLines(msg.line1, msg.line2, msg.line3);
-                    tile.setPointOfInterest(msg.isPOI);
-                    tile.setIconType(msg.iconType);
-                    tile.setPoleHeight(msg.poleHeight);
-                    tile.setCustomArrowType(msg.customArrowType);
-                    tile.setCustomArrowAngle(msg.customArrowAngle);
 
-                    tile.setChanged();
-                    tile.getLevel().sendBlockUpdated(msg.pos, tile.getBlockState(), tile.getBlockState(), 3);
+                    boolean isOwner = tile.getOwnerUUID() == null || tile.getOwnerUUID().equals(player.getUUID());
+                    boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                            || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+                    if (!tile.isLocked() || (isOwner && hasKey)) {
+                        if (tile.getOwnerUUID() == null) {
+                            tile.setOwnerUUID(player.getUUID());
+                        }
+
+                        tile.setRotationYaw(msg.yaw);
+                        tile.setArrowDirection(msg.arrow);
+                        tile.setBgType(msg.bgType);
+                        tile.setCartoucheType(msg.cartoucheType);
+                        tile.setCartoucheText(msg.cartoucheText);
+                        tile.setLineCount(msg.lineCount);
+                        tile.setLines(msg.line1, msg.line2, msg.line3);
+                        tile.setPointOfInterest(msg.isPOI);
+                        tile.setIconType(msg.iconType);
+                        tile.setPoleHeight(msg.poleHeight);
+                        tile.setCustomArrowType(msg.customArrowType);
+                        tile.setCustomArrowAngle(msg.customArrowAngle);
+                        tile.setLocked(msg.locked);
+
+                        tile.setChanged();
+                        tile.getLevel().sendBlockUpdated(msg.pos, tile.getBlockState(), tile.getBlockState(), 3);
+                    }
                 }
             }
         });

@@ -6,6 +6,9 @@ import net.minecraft.nbt.CompoundNBT;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SUpdateTileEntityPacket;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.math.AxisAlignedBB;
+
+import java.util.UUID;
 
 public class PanneauAggloTileEntity extends TileEntity {
 
@@ -16,6 +19,10 @@ public class PanneauAggloTileEntity extends TileEntity {
     private boolean showCartouche = true;
     private int cartoucheType = 0;
     private int poleHeight = 1; // 1 ou 2 blocs
+
+    // Propriétaire et Verrouillage
+    private UUID ownerUUID = null;
+    private boolean locked = false;
 
     public PanneauAggloTileEntity() {
         super(ModTileEntities.PANNEAU_AGGLO_TE.get());
@@ -31,6 +38,11 @@ public class PanneauAggloTileEntity extends TileEntity {
         compound.putBoolean("ShowCartouche", this.showCartouche);
         compound.putInt("CartoucheType", this.cartoucheType);
         compound.putInt("PoleHeight", this.poleHeight);
+        compound.putBoolean("Locked", this.locked);
+
+        if (this.ownerUUID != null) {
+            compound.putUUID("OwnerUUID", this.ownerUUID);
+        }
         return compound;
     }
 
@@ -44,6 +56,13 @@ public class PanneauAggloTileEntity extends TileEntity {
         this.showCartouche = nbt.getBoolean("ShowCartouche");
         this.cartoucheType = nbt.getInt("CartoucheType");
         this.poleHeight = Math.max(1, Math.min(2, nbt.getInt("PoleHeight")));
+        this.locked = nbt.getBoolean("Locked");
+
+        if (nbt.hasUUID("OwnerUUID")) {
+            this.ownerUUID = nbt.getUUID("OwnerUUID");
+        } else {
+            this.ownerUUID = null;
+        }
     }
 
     @Override
@@ -81,4 +100,16 @@ public class PanneauAggloTileEntity extends TileEntity {
 
     public int getPoleHeight() { return poleHeight; }
     public void setPoleHeight(int poleHeight) { this.poleHeight = Math.max(1, Math.min(2, poleHeight)); setChanged(); }
+
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; setChanged(); }
+
+    public UUID getOwnerUUID() { return ownerUUID; }
+    public void setOwnerUUID(UUID ownerUUID) { this.ownerUUID = ownerUUID; setChanged(); }
+
+    // Empêche le panneau de disparaître lorsque le bloc au sol est hors de l'écran
+    @Override
+    public AxisAlignedBB getRenderBoundingBox() {
+        return INFINITE_EXTENT_AABB;
+    }
 }

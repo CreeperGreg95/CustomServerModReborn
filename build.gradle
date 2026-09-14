@@ -5,7 +5,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
     }
 
-version = '2.0.4.237'
+version = '2.0.5.375'
 group = 'com.creepergreg.mmcustomservermod'
 
 base {

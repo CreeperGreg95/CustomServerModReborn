@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.item; // <--- BIEN VERIFIER CETTE LIGNE
 
+import com.creepergreg.mmcustomservermod.ModItemGroups;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.item.*;
 import net.minecraft.util.ResourceLocation;
@@ -15,7 +16,7 @@ import java.util.List;
 public class HungryForTheChaseItem extends MusicDiscItem {
 	public HungryForTheChaseItem() {
 		super(0, new SoundEvent(new ResourceLocation("minecraftmodde", "nationalanthemofeurope")),
-				new Item.Properties().tab(ItemGroup.TAB_MISC).stacksTo(1).rarity(Rarity.RARE));
+				new Item.Properties().tab(ModItemGroups.MUSICS_TAB).stacksTo(1).rarity(Rarity.RARE));
 	}
 
 	@Override

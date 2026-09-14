@@ -11,4 +11,7 @@ public class SoundInit {
 
     public static final RegistryObject<SoundEvent> NATIONAL_ANTHEM = SOUNDS.register("nationalanthemofeurope",
             () -> new SoundEvent(new ResourceLocation("minecraftmodde", "nationalanthemofeurope")));
+
+    public static final RegistryObject<SoundEvent> FORGIVEME = SOUNDS.register("forgivemespokilulu",
+            () -> new SoundEvent(new ResourceLocation("minecraftmodde", "forgivemespokilulu")));
 }

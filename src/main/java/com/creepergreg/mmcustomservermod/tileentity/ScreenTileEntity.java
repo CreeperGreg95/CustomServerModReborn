@@ -17,6 +17,7 @@ import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public class ScreenTileEntity extends TileEntity {
     private String imageUrl = "";
@@ -25,8 +26,14 @@ public class ScreenTileEntity extends TileEntity {
     private float width = 1.0f;
     private float height = 1.0f;
     private int depthOffset = 16;
-    // Mémorise quand l'écran a été validé pour le protéger
     private long lastConfiguredTime = 0;
+
+    // Propriétaire et Verrouillage
+    private UUID ownerUUID = null;
+    private boolean locked = false;
+
+    // Flag pour empêcher la destruction en boucle lors de la régénération
+    private boolean isUpdatingParts = false;
 
     // Liste des blocs invisibles créés pour la collision et le clic
     private final List<BlockPos> createdParts = new ArrayList<>();
@@ -35,15 +42,16 @@ public class ScreenTileEntity extends TileEntity {
         super(ModTileEntities.SCREEN_TILE.get());
     }
 
-    public void loadFromPacket(String url, String author, boolean isPrivate, float width, float height, int depthOffset) {
+    public void loadFromPacket(String url, String author, boolean isPrivate, float width, float height, int depthOffset, boolean locked) {
         this.imageUrl = url;
         this.author = author;
         this.isPrivate = isPrivate;
         this.width = Math.max(1.0f, width);
         this.height = Math.max(1.0f, height);
         this.depthOffset = Math.max(1, Math.min(16, depthOffset));
+        this.locked = locked;
 
-        this.lastConfiguredTime = System.currentTimeMillis(); // <-- AJOUTEZ CETTE LIGNE
+        this.lastConfiguredTime = System.currentTimeMillis();
 
         setChanged();
         if (this.level != null && !this.level.isClientSide) {
@@ -56,57 +64,92 @@ public class ScreenTileEntity extends TileEntity {
         return lastConfiguredTime;
     }
 
+    public void setLastConfiguredTime(long time) {
+        this.lastConfiguredTime = time;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public void setLocked(boolean locked) {
+        this.locked = locked;
+        setChanged();
+    }
+
+    public UUID getOwnerUUID() {
+        return ownerUUID;
+    }
+
+    public void setOwnerUUID(UUID ownerUUID) {
+        this.ownerUUID = ownerUUID;
+        setChanged();
+    }
+
+    public boolean isUpdatingParts() {
+        return isUpdatingParts;
+    }
+
     public void updatePartBlocks() {
         if (this.level == null || this.level.isClientSide) return;
 
-        clearPartBlocks();
+        this.isUpdatingParts = true;
+        try {
+            clearPartBlocks();
 
-        Direction facing = getBlockState().getValue(HorizontalBlock.FACING);
-        Direction hDir;
-        switch (facing) {
-            case NORTH: hDir = Direction.EAST; break;
-            case SOUTH: hDir = Direction.WEST; break;
-            case EAST:  hDir = Direction.SOUTH; break;
-            case WEST:  hDir = Direction.NORTH; break;
-            default:    hDir = Direction.EAST; break;
-        }
+            Direction facing = getBlockState().getValue(HorizontalBlock.FACING);
+            Direction hDir;
+            switch (facing) {
+                case NORTH: hDir = Direction.EAST; break;
+                case SOUTH: hDir = Direction.WEST; break;
+                case EAST:  hDir = Direction.SOUTH; break;
+                case WEST:  hDir = Direction.NORTH; break;
+                default:    hDir = Direction.EAST; break;
+            }
 
-        int minK = (int) Math.floor(-this.width / 2.0D + 0.5001D);
-        int maxK = (int) Math.floor(this.width / 2.0D + 0.4999D);
-        int totalH = (int) Math.ceil(this.height);
+            int minK = (int) Math.floor(-this.width / 2.0D + 0.5001D);
+            int maxK = (int) Math.floor(this.width / 2.0D + 0.4999D);
+            int totalH = (int) Math.ceil(this.height);
 
-        for (int dy = 0; dy < totalH; dy++) {
-            for (int k = minK; k <= maxK; k++) {
-                BlockPos targetPos = this.worldPosition.relative(hDir, k).above(dy);
+            for (int dy = 0; dy < totalH; dy++) {
+                for (int k = minK; k <= maxK; k++) {
+                    BlockPos targetPos = this.worldPosition.relative(hDir, k).above(dy);
 
-                if (!targetPos.equals(this.worldPosition)) {
-                    BlockState current = this.level.getBlockState(targetPos);
-                    if (current.isAir() || current.getMaterial().isReplaceable()) {
-                        this.level.setBlock(targetPos, BlockInit.SCREEN_PART_BLOCK.get().defaultBlockState(), 3);
-                        TileEntity te = this.level.getBlockEntity(targetPos);
-                        if (te instanceof ScreenPartTileEntity) {
-                            ((ScreenPartTileEntity) te).setMainScreenPos(this.worldPosition);
+                    if (!targetPos.equals(this.worldPosition)) {
+                        BlockState current = this.level.getBlockState(targetPos);
+                        if (current.isAir() || current.getMaterial().isReplaceable()) {
+                            this.level.setBlock(targetPos, BlockInit.SCREEN_PART_BLOCK.get().defaultBlockState(), 3);
+                            TileEntity te = this.level.getBlockEntity(targetPos);
+                            if (te instanceof ScreenPartTileEntity) {
+                                ((ScreenPartTileEntity) te).setMainScreenPos(this.worldPosition);
+                            }
+                            this.createdParts.add(targetPos);
                         }
-                        this.createdParts.add(targetPos);
                     }
                 }
             }
+        } finally {
+            this.isUpdatingParts = false;
         }
     }
 
     public void clearPartBlocks() {
         if (this.level == null || this.level.isClientSide) return;
-        for (BlockPos pos : this.createdParts) {
+
+        // Copie pour éviter le ConcurrentModificationException
+        List<BlockPos> toClear = new ArrayList<>(this.createdParts);
+        this.createdParts.clear();
+
+        for (BlockPos pos : toClear) {
             if (this.level.getBlockState(pos).is(BlockInit.SCREEN_PART_BLOCK.get())) {
                 this.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             }
         }
-        this.createdParts.clear();
     }
 
     @Override
     public void setRemoved() {
-        clearPartBlocks(); // Nettoie les parties quand l'écran est détruit
+        clearPartBlocks();
         super.setRemoved();
     }
 
@@ -126,6 +169,13 @@ public class ScreenTileEntity extends TileEntity {
         this.width = tag.contains("Width") ? tag.getFloat("Width") : 1.0f;
         this.height = tag.contains("Height") ? tag.getFloat("Height") : 1.0f;
         this.depthOffset = tag.contains("DepthOffset") ? tag.getInt("DepthOffset") : 16;
+        this.locked = tag.getBoolean("Locked");
+
+        if (tag.hasUUID("OwnerUUID")) {
+            this.ownerUUID = tag.getUUID("OwnerUUID");
+        } else {
+            this.ownerUUID = null;
+        }
 
         this.createdParts.clear();
         if (tag.contains("Parts")) {
@@ -145,6 +195,11 @@ public class ScreenTileEntity extends TileEntity {
         tag.putFloat("Width", this.width);
         tag.putFloat("Height", this.height);
         tag.putInt("DepthOffset", this.depthOffset);
+        tag.putBoolean("Locked", this.locked);
+
+        if (this.ownerUUID != null) {
+            tag.putUUID("OwnerUUID", this.ownerUUID);
+        }
 
         ListNBT list = new ListNBT();
         for (BlockPos pos : this.createdParts) {
@@ -174,12 +229,6 @@ public class ScreenTileEntity extends TileEntity {
         load(state, tag);
     }
 
-    // Ajoutez cette méthode dans ScreenTileEntity.java
-    public void setLastConfiguredTime(long time) {
-        this.lastConfiguredTime = time;
-    }
-
-    // Empêche le jeu de faire disparaître l'écran quand on s'éloigne ou qu'on regarde le haut
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
         return INFINITE_EXTENT_AABB;

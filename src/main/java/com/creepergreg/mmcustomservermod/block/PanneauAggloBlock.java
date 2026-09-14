@@ -1,6 +1,7 @@
 package com.creepergreg.mmcustomservermod.block;
 
 import com.creepergreg.mmcustomservermod.client.gui.PanneauAggloScreen;
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauAggloTileEntity;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
@@ -10,8 +11,10 @@ import net.minecraft.block.HorizontalBlock;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.BlockItemUseContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.state.DirectionProperty;
 import net.minecraft.state.StateContainer;
 import net.minecraft.tileentity.TileEntity;
@@ -23,10 +26,14 @@ import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.shapes.ISelectionContext;
 import net.minecraft.util.math.shapes.VoxelShape;
 import net.minecraft.util.math.shapes.VoxelShapes;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.IBlockReader;
 import net.minecraft.world.World;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+
+import javax.annotation.Nullable;
 
 public class PanneauAggloBlock extends HorizontalBlock {
 
@@ -79,9 +86,9 @@ public class PanneauAggloBlock extends HorizontalBlock {
         // 3. Cartouche Supérieur adapté à la longueur du texte
         if (te != null && te.isShowCartouche() && te.getCartoucheType() != 6 && !te.getCartoucheText().trim().isEmpty()) {
             int charCount = te.getCartoucheText().trim().length();
-            float approxPx = charCount * 6.5F; // ~6.5 pixels par caractère
+            float approxPx = charCount * 6.5F;
             float cW = Math.max(0.44F, (approxPx * 0.012F) + 0.12F);
-            double halfCW = Math.min(8.0D, cW * 8.0D); // Largeur en voxels Minecraft
+            double halfCW = Math.min(8.0D, cW * 8.0D);
 
             double cartMinY = boardMaxY;
             double cartMaxY = boardMaxY + 3.0D;
@@ -105,13 +112,51 @@ public class PanneauAggloBlock extends HorizontalBlock {
         builder.add(FACING);
     }
 
+    // Enregistre le poseur comme propriétaire initial
+    @Override
+    public void setPlacedBy(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(world, pos, state, placer, stack);
+        if (placer instanceof PlayerEntity) {
+            TileEntity te = world.getBlockEntity(pos);
+            if (te instanceof PanneauAggloTileEntity) {
+                ((PanneauAggloTileEntity) te).setOwnerUUID(placer.getUUID());
+            }
+        }
+    }
+
     @Override
     public ActionResultType use(BlockState state, World worldIn, BlockPos pos, PlayerEntity player, Hand handIn, BlockRayTraceResult hit) {
-        if (worldIn.isClientSide) {
-            TileEntity te = worldIn.getBlockEntity(pos);
-            if (te instanceof PanneauAggloTileEntity) {
-                openGui((PanneauAggloTileEntity) te);
+        if (handIn != Hand.MAIN_HAND) return ActionResultType.PASS;
+
+        TileEntity te = worldIn.getBlockEntity(pos);
+        if (te instanceof PanneauAggloTileEntity) {
+            PanneauAggloTileEntity sign = (PanneauAggloTileEntity) te;
+
+            boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                    || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+            boolean isOwner = sign.getOwnerUUID() == null || sign.getOwnerUUID().equals(player.getUUID());
+
+            // Sécurité : si le panneau est verrouillé, seul le proprio tenant la clé peut ouvrir
+            if (sign.isLocked()) {
+                if (!isOwner) {
+                    if (worldIn.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Ce panneau est verrouillé par son propriétaire.").withStyle(TextFormatting.RED), true);
+                    }
+                    return ActionResultType.sidedSuccess(worldIn.isClientSide);
+                }
+                if (!hasKey) {
+                    if (worldIn.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Tenez la Clé de panneau en main pour modifier ce panneau.").withStyle(TextFormatting.YELLOW), true);
+                    }
+                    return ActionResultType.sidedSuccess(worldIn.isClientSide);
+                }
             }
+
+            if (worldIn.isClientSide) {
+                openGui(sign);
+            }
+            return ActionResultType.sidedSuccess(worldIn.isClientSide);
         }
         return ActionResultType.sidedSuccess(worldIn.isClientSide);
     }

@@ -10,7 +10,8 @@
   "block.minecraftmodde.centre_ville_direction_panneau_droit": "Centre Ville Straight Direction",
   "subtitles.nationalanthemofeurope": "National Anthem of Europe",
   "itemGroup.tab_city": "City",
-  "itemGroup.tab_highway": "Highway",
+  "itemGroup.highway_tab": "Highway",
+  "itemGroup.musics_tab": "Musics",
   "item.minecraftmodde.hungry_for_the_chase.desc": "Hungry For The Chase",
   "block.minecraftmodde.country_france_limit": "Country France Limit",
   "block.minecraftmodde.centre_ville_direction_panneau": "Centre Ville Direction",
@@ -18,7 +19,13 @@
   "block.minecraftmodde.highway_poteau" : "Highway Pole",
   "block.minecraftmodde.highway_angle_poteau" : "Highway Corner Pole",
   "block.minecraftmodde.highway_pied_poteau" : "Highway Base Pole",
-  "block.minecraftmodde.panneau_poteau" : "Sign Pole",
+  "block.minecraftmodde.poteau_panneau" : "Sign Pole",
   "block.minecraftmodde.semi_poteau_panneau" : "Semi Sign Pole",
-  "block.minecraftmodde.panneau_agglo": "Town sign"
+  "block.minecraftmodde.panneau_agglo": "Town sign",
+  "subtitles.forgivemespokilulu": "Will266 - Forgive me, Spokilulu",
+  "item.minecraftmodde.forgive_me_spokilulu": "Forgive me, Spokilulu",
+  "item.minecraftmodde.forgive_me_spokilulu.desc": "Will266 - Forgive me, Spokilulu",
+  "block.minecraftmodde.screen_block": "Screen Block",
+  "block.minecraftmodde.panneau_direction": "Direction Sign",
+  "block.minecraftmodde.panneau_autoroute": "Highway Sign"
 }

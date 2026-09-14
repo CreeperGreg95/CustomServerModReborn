@@ -1,12 +1,15 @@
 package com.creepergreg.mmcustomservermod.block;
 
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauAutorouteTileEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalBlock;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.item.BlockItemUseContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.state.DirectionProperty;
 import net.minecraft.state.StateContainer;
 import net.minecraft.tileentity.TileEntity;
@@ -15,6 +18,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.shapes.ISelectionContext;
 import net.minecraft.util.math.shapes.VoxelShape;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.IBlockReader;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.network.NetworkHooks;
@@ -40,18 +45,52 @@ public class PanneauAutorouteBlock extends Block {
     }
 
     @Override
-    public ActionResultType use(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockRayTraceResult hit) {
-        if (!world.isClientSide) {
+    public void setPlacedBy(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(world, pos, state, placer, stack);
+        if (placer instanceof PlayerEntity) {
             TileEntity te = world.getBlockEntity(pos);
             if (te instanceof PanneauAutorouteTileEntity) {
-                // Ouverture du GUI via NetworkHooks (standard Forge 1.16.5)
-                NetworkHooks.openGui((ServerPlayerEntity) player, (PanneauAutorouteTileEntity) te, pos);
+                ((PanneauAutorouteTileEntity) te).setOwnerUUID(placer.getUUID());
             }
         }
-        return ActionResultType.SUCCESS;
     }
 
-    // --- Gestion de l'orientation ---
+    @Override
+    public ActionResultType use(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockRayTraceResult hit) {
+        if (hand != Hand.MAIN_HAND) return ActionResultType.PASS;
+
+        TileEntity te = world.getBlockEntity(pos);
+        if (te instanceof PanneauAutorouteTileEntity) {
+            PanneauAutorouteTileEntity panneau = (PanneauAutorouteTileEntity) te;
+
+            boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                    || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+            boolean isOwner = panneau.getOwnerUUID() == null || panneau.getOwnerUUID().equals(player.getUUID());
+
+            if (panneau.isLocked()) {
+                if (!isOwner) {
+                    if (world.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Ce panneau est verrouillé par son propriétaire.").withStyle(TextFormatting.RED), true);
+                    }
+                    return ActionResultType.sidedSuccess(world.isClientSide);
+                }
+                if (!hasKey) {
+                    if (world.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Tenez la Clé de panneau en main pour modifier ce panneau.").withStyle(TextFormatting.YELLOW), true);
+                    }
+                    return ActionResultType.sidedSuccess(world.isClientSide);
+                }
+            }
+
+            if (!world.isClientSide) {
+                NetworkHooks.openGui((ServerPlayerEntity) player, panneau, pos);
+            }
+            return ActionResultType.sidedSuccess(world.isClientSide);
+        }
+        return ActionResultType.sidedSuccess(world.isClientSide);
+    }
+
     @Override
     public BlockState getStateForPlacement(BlockItemUseContext context) {
         return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
@@ -72,7 +111,6 @@ public class PanneauAutorouteBlock extends Block {
         return state.rotate(mirrorIn.getRotation(state.getValue(FACING)));
     }
 
-    // Hitbox de 1 pixel d'épaisseur, collée au bord arrière
     protected static final VoxelShape SHAPE_N = Block.box(0.0D, 0.0D, 15.0D, 16.0D, 16.0D, 16.0D);
     protected static final VoxelShape SHAPE_S = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 16.0D, 1.0D);
     protected static final VoxelShape SHAPE_E = Block.box(0.0D, 0.0D, 0.0D, 1.0D, 16.0D, 16.0D);
