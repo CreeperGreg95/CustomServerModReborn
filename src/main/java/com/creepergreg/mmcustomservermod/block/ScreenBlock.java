@@ -1,13 +1,17 @@
 package com.creepergreg.mmcustomservermod.block;
 
 import com.creepergreg.mmcustomservermod.client.gui.ScreenConfigScreen;
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalBlock;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.fluid.FluidState;
 import net.minecraft.item.BlockItemUseContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.state.StateContainer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ActionResultType;
@@ -18,9 +22,10 @@ import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.shapes.ISelectionContext;
 import net.minecraft.util.math.shapes.VoxelShape;
 import net.minecraft.util.math.shapes.VoxelShapes;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.IBlockReader;
 import net.minecraft.world.World;
-import net.minecraft.fluid.FluidState;
 
 import javax.annotation.Nullable;
 
@@ -68,26 +73,63 @@ public class ScreenBlock extends HorizontalBlock {
         return new ScreenTileEntity();
     }
 
+    // Enregistrement du poseur comme propriétaire du panneau
     @Override
-    public ActionResultType use(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockRayTraceResult hit) {
-        if (world.isClientSide && hand == Hand.MAIN_HAND) {
+    public void setPlacedBy(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(world, pos, state, placer, stack);
+        if (placer instanceof PlayerEntity) {
             TileEntity te = world.getBlockEntity(pos);
             if (te instanceof ScreenTileEntity) {
-                Minecraft.getInstance().setScreen(new ScreenConfigScreen((ScreenTileEntity) te));
-                return ActionResultType.SUCCESS;
+                ((ScreenTileEntity) te).setOwnerUUID(placer.getUUID());
             }
+        }
+    }
+
+    @Override
+    public ActionResultType use(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockRayTraceResult hit) {
+        if (hand != Hand.MAIN_HAND) return ActionResultType.PASS;
+
+        TileEntity te = world.getBlockEntity(pos);
+        if (te instanceof ScreenTileEntity) {
+            ScreenTileEntity screen = (ScreenTileEntity) te;
+
+            boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                    || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+            boolean isOwner = screen.getOwnerUUID() == null || screen.getOwnerUUID().equals(player.getUUID());
+
+            // Si le panneau est verrouillé : vérification du propriétaire et de la clé
+            if (screen.isLocked()) {
+                if (!isOwner) {
+                    if (world.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Cet écran est verrouillé par son propriétaire.").withStyle(TextFormatting.RED), true);
+                    }
+                    return ActionResultType.sidedSuccess(world.isClientSide);
+                }
+                if (!hasKey) {
+                    if (world.isClientSide) {
+                        player.displayClientMessage(new StringTextComponent("Tenez la Clé de panneau en main pour modifier cet écran.").withStyle(TextFormatting.YELLOW), true);
+                    }
+                    return ActionResultType.sidedSuccess(world.isClientSide);
+                }
+            }
+
+            if (world.isClientSide) {
+                Minecraft.getInstance().setScreen(new ScreenConfigScreen(screen));
+            }
+            return ActionResultType.sidedSuccess(world.isClientSide);
         }
         return ActionResultType.sidedSuccess(world.isClientSide);
     }
 
-    // Bouclier d'1 seconde après avoir cliqué sur Valider
+    // Bouclier d'1 seconde après validation
     @Override
     public boolean removedByPlayer(BlockState state, World world, BlockPos pos, PlayerEntity player, boolean willHarvest, FluidState fluid) {
         TileEntity te = world.getBlockEntity(pos);
         if (te instanceof ScreenTileEntity) {
             long timeSinceConfig = System.currentTimeMillis() - ((ScreenTileEntity) te).getLastConfiguredTime();
             if (timeSinceConfig < 1000) {
-                return false; // REFUSE la destruction par clic accidentel !
+                return false;
             }
         }
         return world.setBlock(pos, fluid.createLegacyBlock(), world.isClientSide ? 11 : 3);

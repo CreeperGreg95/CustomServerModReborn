@@ -14,7 +14,6 @@ public class ModItemGroups {
     public static final ItemGroup COUNTRIES_TAB = new ItemGroup("tabcountries") {
         @Override
         public ItemStack makeIcon() {
-            // On met une carte en icône en attendant que le bloc soit prêt
             return new ItemStack(Items.MAP);
         }
 
@@ -24,12 +23,37 @@ public class ModItemGroups {
         }
     };
 
-    // Onglet Roubaix City
+    // Onglet City
     public static final ItemGroup CITY_TAB = new ItemGroup("tab_city") {
         @Override
         public ItemStack makeIcon() {
-            // On met l'item RB comme icône
-            return new ItemStack(ItemInit.RB_ITEM.get());
+            return new ItemStack(ItemInit.PANNEAU_MODIFIER.get());
+        }
+
+        @Override
+        public boolean hasSearchBar() {
+            return true;
+        }
+    };
+
+    // Onglet Highways
+    public static final ItemGroup HIGHWAY_TAB = new ItemGroup("highway_tab") {
+        @Override
+        public ItemStack makeIcon() {
+            return new ItemStack(BlockInit.HIGHWAY_POTEAU.get());
+        }
+
+        @Override
+        public boolean hasSearchBar() {
+            return true;
+        }
+    };
+
+    // Onglet Musics
+    public static final ItemGroup MUSICS_TAB = new ItemGroup("musics_tab") {
+        @Override
+        public ItemStack makeIcon() {
+            return new ItemStack(ItemInit.FORGIVEME.get());
         }
 
         @Override

@@ -8,5 +8,15 @@
         "stream": true
       }
     ]
+  },
+  "forgivemespokilulu": {
+    "category": "music",
+    "subtitle": "subtitles.forgivemespokilulu",
+    "sounds": [
+      {
+        "name": "minecraftmodde:forgivemespokilulu",
+        "stream": true
+      }
+    ]
   }
 }

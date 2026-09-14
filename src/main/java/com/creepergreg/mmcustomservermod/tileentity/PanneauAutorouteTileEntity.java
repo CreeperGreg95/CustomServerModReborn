@@ -18,17 +18,18 @@ import net.minecraft.util.text.StringTextComponent;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public class PanneauAutorouteTileEntity extends TileEntity implements INamedContainerProvider {
 
     // Configuration de base
     private int panneauType = 1;
-    private int nbVoies = 3;
-    private int largeurVoie = 3;
+    private int nbVoies = 0;
+    private int largeurVoie = 0;
     private int bauGauche = 0;
-    private int bauDroite = 2;
+    private int bauDroite = 0;
 
-    // --- Nouvelles variables (vides par défaut) ---
+    // Nouvelles variables
     private String dest1 = "";
     private String dest2 = "";
     private String dest3 = "";
@@ -36,7 +37,11 @@ public class PanneauAutorouteTileEntity extends TileEntity implements INamedCont
     private int distance = 0;
     private boolean afficherDistance = false;
 
-    // Destinations (On prévoit une liste dynamique)
+    // Propriétaire et Verrouillage
+    private UUID ownerUUID = null;
+    private boolean locked = false;
+
+    // Destinations
     private List<String> destinations = new ArrayList<>();
 
     public PanneauAutorouteTileEntity() {
@@ -69,6 +74,11 @@ public class PanneauAutorouteTileEntity extends TileEntity implements INamedCont
         compound.putInt("largeurVoie", largeurVoie);
         compound.putInt("bauGauche", bauGauche);
         compound.putInt("bauDroite", bauDroite);
+        compound.putBoolean("locked", locked);
+
+        if (this.ownerUUID != null) {
+            compound.putUUID("ownerUUID", ownerUUID);
+        }
 
         // Sauvegarde des destinations
         CompoundNBT dests = new CompoundNBT();
@@ -96,6 +106,13 @@ public class PanneauAutorouteTileEntity extends TileEntity implements INamedCont
         this.largeurVoie = compound.getInt("largeurVoie");
         this.bauGauche = compound.getInt("bauGauche");
         this.bauDroite = compound.getInt("bauDroite");
+        this.locked = compound.getBoolean("locked");
+
+        if (compound.hasUUID("ownerUUID")) {
+            this.ownerUUID = compound.getUUID("ownerUUID");
+        } else {
+            this.ownerUUID = null;
+        }
 
         this.destinations.clear();
         if (compound.contains("destinations")) {
@@ -125,24 +142,22 @@ public class PanneauAutorouteTileEntity extends TileEntity implements INamedCont
 
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
-        return INFINITE_EXTENT_AABB; // Constante de TileEntity
+        return INFINITE_EXTENT_AABB;
     }
 
-    // Ajouter cette méthode dans PanneauAutorouteTileEntity
     public void sync() {
         if (this.level != null && !this.level.isClientSide) {
-            // Envoie un S2C packet de mise à jour aux clients proches
-            this.level.sendBlockUpdated(
-                    this.worldPosition,
-                    this.getBlockState(),
-                    this.getBlockState(),
-                    3  // flag 1 (notify clients) + 2 (send to clients)
-            );
+            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
             this.setChanged();
         }
     }
 
     // --- Getters / Setters ---
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; this.sync(); }
+
+    public UUID getOwnerUUID() { return ownerUUID; }
+    public void setOwnerUUID(UUID ownerUUID) { this.ownerUUID = ownerUUID; this.sync(); }
 
     public String getDest1() { return dest1; }
     public void setDest1(String s) { this.dest1 = s; this.sync(); }

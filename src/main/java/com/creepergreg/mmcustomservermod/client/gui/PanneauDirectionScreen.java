@@ -1,12 +1,13 @@
 package com.creepergreg.mmcustomservermod.client.gui;
 
-import com.mojang.blaze3d.matrix.MatrixStack;
 import com.creepergreg.mmcustomservermod.network.PacketHandler;
 import com.creepergreg.mmcustomservermod.network.SavePanneauDirectionPacket;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauDirectionTileEntity;
+import com.mojang.blaze3d.matrix.MatrixStack;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.widget.button.Button;
+import net.minecraft.client.gui.widget.button.CheckboxButton;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraftforge.fml.client.gui.widget.Slider;
 
@@ -17,6 +18,7 @@ public class PanneauDirectionScreen extends Screen {
     private TextFieldWidget inputLine1, inputLine2, inputLine3;
     private Slider rotationSlider;
     private Slider customArrowAngleSlider;
+    private CheckboxButton lockedCheckbox;
 
     private Button btnPoleHeight;
     private Button btnHighwayIcon;
@@ -82,7 +84,7 @@ public class PanneauDirectionScreen extends Screen {
             updateVisibility();
         }));
 
-        // 3. Bouton Position fixe (Gauche/Droite) et Slider Angles bloqués
+        // 3. Bouton Position fixe et Slider Angles
         this.btnCustomArrow = this.addButton(new Button(x - 100, y + 48, 98, 20, new StringTextComponent(CUSTOM_ARROW_NAMES[customArrowType]), b -> {
             customArrowType = (customArrowType + 1) % CUSTOM_ARROW_NAMES.length;
             b.setMessage(new StringTextComponent(CUSTOM_ARROW_NAMES[customArrowType]));
@@ -138,7 +140,7 @@ public class PanneauDirectionScreen extends Screen {
 
         updateVisibility();
 
-        // 7. Textes (Bloqués à 21 caractères maximum à l'écriture)
+        // 7. Lignes de texte
         this.inputLine1 = new TextFieldWidget(this.font, x - 100, y + 144, 200, 18, new StringTextComponent("Ligne 1"));
         this.inputLine1.setMaxLength(21);
         this.inputLine1.setValue(tile.getLine(0));
@@ -154,8 +156,14 @@ public class PanneauDirectionScreen extends Screen {
         this.inputLine3.setValue(tile.getLine(2));
         this.children.add(inputLine3);
 
-        // 8. Bouton Valider
-        this.addButton(new Button(x - 100, y + 208, 200, 20, new StringTextComponent("Valider"), b -> {
+        // 8. Coche Bloqué Permanent (Gauche) et Bouton Valider (Droite)
+        this.lockedCheckbox = this.addButton(new CheckboxButton(
+                x - 100, y + 208, 115, 20,
+                new StringTextComponent("Bloqué perm."),
+                tile.isLocked()
+        ));
+
+        this.addButton(new Button(x + 18, y + 208, 82, 20, new StringTextComponent("Valider"), b -> {
             float yaw = (float) rotationSlider.getValue();
             int idx = Math.max(0, Math.min(ALLOWED_ANGLES.length - 1, customArrowAngleSlider.getValueInt()));
             float arrowAngle = (float) ALLOWED_ANGLES[idx];
@@ -165,7 +173,8 @@ public class PanneauDirectionScreen extends Screen {
                     inputCartouche.getValue(), lineCount,
                     inputLine1.getValue(), inputLine2.getValue(), inputLine3.getValue(),
                     isPOI, iconType, poleHeight,
-                    customArrowType, arrowAngle
+                    customArrowType, arrowAngle,
+                    this.lockedCheckbox.selected() // <-- Envoi de l'état bloqué
             ));
             this.minecraft.setScreen(null);
         }));

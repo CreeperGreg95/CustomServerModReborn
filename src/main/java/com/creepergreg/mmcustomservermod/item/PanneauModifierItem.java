@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.item;
 
+import com.creepergreg.mmcustomservermod.ModItemGroups;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -23,7 +24,7 @@ public class PanneauModifierItem extends Item {
 
     public PanneauModifierItem() {
         super(new Item.Properties()
-                .tab(net.minecraft.item.ItemGroup.TAB_TOOLS)  // onglet Outils dans le créatif
+                .tab(ModItemGroups.CITY_TAB)  // onglet Outils dans le créatif
                 .stacksTo(1)                                   // non empilable (comme une clé)
         );
     }

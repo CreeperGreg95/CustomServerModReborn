@@ -1,0 +1,7 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "minecraftmodde:items/panneau_autoroute",
+    "particle": "minecraftmodde:items/panneau_autoroute"
+  }
+}

@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.network;
 
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.PacketBuffer;
@@ -18,8 +19,9 @@ public class SaveScreenDataPacket {
     private final float width;
     private final float height;
     private final int depthOffset;
+    private final boolean locked;
 
-    public SaveScreenDataPacket(BlockPos pos, String url, String author, boolean isPrivate, float width, float height, int depthOffset) {
+    public SaveScreenDataPacket(BlockPos pos, String url, String author, boolean isPrivate, float width, float height, int depthOffset, boolean locked) {
         this.pos = pos;
         this.url = url;
         this.author = author;
@@ -27,6 +29,7 @@ public class SaveScreenDataPacket {
         this.width = width;
         this.height = height;
         this.depthOffset = depthOffset;
+        this.locked = locked;
     }
 
     public static void encode(SaveScreenDataPacket msg, PacketBuffer buf) {
@@ -37,6 +40,7 @@ public class SaveScreenDataPacket {
         buf.writeFloat(msg.width);
         buf.writeFloat(msg.height);
         buf.writeInt(msg.depthOffset);
+        buf.writeBoolean(msg.locked);
     }
 
     public static SaveScreenDataPacket decode(PacketBuffer buf) {
@@ -47,7 +51,8 @@ public class SaveScreenDataPacket {
                 buf.readBoolean(),
                 buf.readFloat(),
                 buf.readFloat(),
-                buf.readInt()
+                buf.readInt(),
+                buf.readBoolean()
         );
     }
 
@@ -60,7 +65,19 @@ public class SaveScreenDataPacket {
                     TileEntity te = world.getBlockEntity(msg.pos);
                     if (te instanceof ScreenTileEntity) {
                         ScreenTileEntity screen = (ScreenTileEntity) te;
-                        screen.loadFromPacket(msg.url, msg.author, msg.isPrivate, msg.width, msg.height, msg.depthOffset);
+
+                        boolean isOwner = screen.getOwnerUUID() == null || screen.getOwnerUUID().equals(player.getUUID());
+                        boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                                || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+                        // Autorise la sauvegarde si l'écran n'est pas verrouillé, OU s'il l'est mais par son proprio avec la clé
+                        if (!screen.isLocked() || (isOwner && hasKey)) {
+                            if (screen.getOwnerUUID() == null) {
+                                screen.setOwnerUUID(player.getUUID());
+                            }
+
+                            screen.loadFromPacket(msg.url, msg.author, msg.isPrivate, msg.width, msg.height, msg.depthOffset, msg.locked);
+                        }
                     }
                 }
             }

@@ -1,12 +1,13 @@
 package com.creepergreg.mmcustomservermod.client.gui;
 
-import com.mojang.blaze3d.matrix.MatrixStack;
 import com.creepergreg.mmcustomservermod.network.PacketHandler;
 import com.creepergreg.mmcustomservermod.network.SavePanneauAggloDataPacket;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauAggloTileEntity;
+import com.mojang.blaze3d.matrix.MatrixStack;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.widget.button.Button;
+import net.minecraft.client.gui.widget.button.CheckboxButton;
 import net.minecraft.util.text.StringTextComponent;
 
 public class PanneauAggloScreen extends Screen {
@@ -15,10 +16,11 @@ public class PanneauAggloScreen extends Screen {
     private TextFieldWidget mainTextField;
     private TextFieldWidget subTextField;
     private TextFieldWidget cartoucheField;
+    private CheckboxButton lockedCheckbox; // <-- Coche Bloqué Permanent
 
     private boolean isExit;
     private boolean showCartouche;
-    private int cartoucheType; // 0: D, 1: N, 2: A, 3: E, 4: M, 5: C, 6: Aucun
+    private int cartoucheType;
     private int poleHeight;
 
     private static final String[] CARTOUCHE_LABELS = {
@@ -67,7 +69,6 @@ public class PanneauAggloScreen extends Screen {
             this.showCartouche = (cartoucheType != 6);
             b.setMessage(new StringTextComponent(CARTOUCHE_LABELS[cartoucheType]));
 
-            // Remplace le préfixe si l'utilisateur n'a rien saisi d'autre
             if (showCartouche && cartoucheField.getValue().matches("^[A-Z]?\\s?[0-9]*$")) {
                 String currentDigits = cartoucheField.getValue().replaceAll("[^0-9]", "");
                 cartoucheField.setValue(CARTOUCHE_PREFIXES[cartoucheType] + (currentDigits.isEmpty() ? "100" : currentDigits));
@@ -88,8 +89,18 @@ public class PanneauAggloScreen extends Screen {
             b.setMessage(new StringTextComponent("Mât: " + poleHeight + " bloc" + (poleHeight > 1 ? "s" : "")));
         }));
 
-        // 7. Bouton Sauvegarder
-        this.addButton(new Button(midX - 50, midY + 70, 100, 20, new StringTextComponent("Sauvegarder"), (b) -> {
+        // 7. Coche "Bloqué permanent" (à gauche)
+        this.lockedCheckbox = this.addButton(new CheckboxButton(
+                midX - 110,
+                midY + 68,
+                120,
+                20,
+                new StringTextComponent("Bloqué permanent"),
+                tileEntity.isLocked()
+        ));
+
+        // 8. Bouton Sauvegarder (à droite)
+        this.addButton(new Button(midX + 15, midY + 68, 95, 20, new StringTextComponent("Sauvegarder"), (b) -> {
             this.sendDataAndClose();
         }));
     }
@@ -103,7 +114,8 @@ public class PanneauAggloScreen extends Screen {
                 isExit,
                 showCartouche && (cartoucheType != 6),
                 cartoucheType,
-                poleHeight
+                poleHeight,
+                this.lockedCheckbox.selected() // <-- Envoi de l'état bloqué
         ));
         this.onClose();
     }

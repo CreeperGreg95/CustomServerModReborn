@@ -7,6 +7,8 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SUpdateTileEntityPacket;
 import net.minecraft.tileentity.TileEntity;
 
+import java.util.UUID;
+
 public class PanneauDirectionTileEntity extends TileEntity {
     private float rotationYaw = 0.0F;
     private int arrowDirection = 1; // 0: Sans flèche, 1: Droite ->, 2: Gauche <-
@@ -21,9 +23,13 @@ public class PanneauDirectionTileEntity extends TileEntity {
     private int iconType = 0;
     private int poleHeight = 1;
 
-    // 🟢 Flèche intérieure personnalisée
-    private int customArrowType = 0;     // 0: Aucune, 1: Fixe Gauche, 2: Fixe Droite
-    private float customArrowAngle = 0.0F; // Angle de rotation (0° à 360°)
+    // Flèche intérieure personnalisée
+    private int customArrowType = 0;
+    private float customArrowAngle = 0.0F;
+
+    // Propriétaire et Verrouillage
+    private UUID ownerUUID = null;
+    private boolean locked = false;
 
     public PanneauDirectionTileEntity() {
         super(ModTileEntities.PANNEAU_DIRECTION.get());
@@ -46,6 +52,11 @@ public class PanneauDirectionTileEntity extends TileEntity {
         tag.putInt("PoleHeight", poleHeight);
         tag.putInt("CustomArrowType", customArrowType);
         tag.putFloat("CustomArrowAngle", customArrowAngle);
+
+        tag.putBoolean("Locked", this.locked);
+        if (this.ownerUUID != null) {
+            tag.putUUID("OwnerUUID", this.ownerUUID);
+        }
         return tag;
     }
 
@@ -66,6 +77,13 @@ public class PanneauDirectionTileEntity extends TileEntity {
         this.poleHeight = Math.max(1, Math.min(3, tag.contains("PoleHeight") ? tag.getInt("PoleHeight") : 1));
         this.customArrowType = tag.getInt("CustomArrowType");
         this.customArrowAngle = tag.getFloat("CustomArrowAngle");
+
+        this.locked = tag.getBoolean("Locked");
+        if (tag.hasUUID("OwnerUUID")) {
+            this.ownerUUID = tag.getUUID("OwnerUUID");
+        } else {
+            this.ownerUUID = null;
+        }
     }
 
     @Override
@@ -89,6 +107,11 @@ public class PanneauDirectionTileEntity extends TileEntity {
     }
 
     // Getters & Setters
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; setChanged(); }
+    public UUID getOwnerUUID() { return ownerUUID; }
+    public void setOwnerUUID(UUID ownerUUID) { this.ownerUUID = ownerUUID; setChanged(); }
+
     public int getPoleHeight() { return poleHeight; }
     public void setPoleHeight(int height) { this.poleHeight = Math.max(1, Math.min(3, height)); }
     public float getRotationYaw() { return rotationYaw; }
@@ -109,7 +132,6 @@ public class PanneauDirectionTileEntity extends TileEntity {
     public void setPointOfInterest(boolean poi) { this.isPointOfInterest = poi; }
     public int getIconType() { return iconType; }
     public void setIconType(int icon) { this.iconType = icon; }
-
     public int getCustomArrowType() { return customArrowType; }
     public void setCustomArrowType(int type) { this.customArrowType = type; }
     public float getCustomArrowAngle() { return customArrowAngle; }

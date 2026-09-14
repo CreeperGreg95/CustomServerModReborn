@@ -1,6 +1,8 @@
 package com.creepergreg.mmcustomservermod.network;
 
+import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauAggloTileEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
@@ -18,9 +20,10 @@ public class SavePanneauAggloDataPacket {
     private final boolean showCartouche;
     private final int cartoucheType;
     private final int poleHeight;
+    private final boolean locked;
 
     public SavePanneauAggloDataPacket(BlockPos pos, String mainText, String subText, String cartoucheText,
-                                      boolean isExit, boolean showCartouche, int cartoucheType, int poleHeight) {
+                                      boolean isExit, boolean showCartouche, int cartoucheType, int poleHeight, boolean locked) {
         this.pos = pos;
         this.mainText = mainText;
         this.subText = subText;
@@ -29,6 +32,7 @@ public class SavePanneauAggloDataPacket {
         this.showCartouche = showCartouche;
         this.cartoucheType = cartoucheType;
         this.poleHeight = poleHeight;
+        this.locked = locked;
     }
 
     public static void encode(SavePanneauAggloDataPacket msg, PacketBuffer buf) {
@@ -40,6 +44,7 @@ public class SavePanneauAggloDataPacket {
         buf.writeBoolean(msg.showCartouche);
         buf.writeInt(msg.cartoucheType);
         buf.writeInt(msg.poleHeight);
+        buf.writeBoolean(msg.locked); // <-- Sérialisation
     }
 
     public static SavePanneauAggloDataPacket decode(PacketBuffer buf) {
@@ -51,26 +56,42 @@ public class SavePanneauAggloDataPacket {
                 buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readInt(),
-                buf.readInt()
+                buf.readInt(),
+                buf.readBoolean() // <-- Désérialisation
         );
     }
 
     public static void handle(SavePanneauAggloDataPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            if (ctx.get().getSender() != null) {
-                ServerWorld world = ctx.get().getSender().getLevel();
+            ServerPlayerEntity player = ctx.get().getSender();
+            if (player != null) {
+                ServerWorld world = player.getLevel();
                 if (world.isLoaded(msg.pos)) {
                     TileEntity te = world.getBlockEntity(msg.pos);
                     if (te instanceof PanneauAggloTileEntity) {
                         PanneauAggloTileEntity sign = (PanneauAggloTileEntity) te;
-                        sign.setMainText(msg.mainText);
-                        sign.setSubText(msg.subText);
-                        sign.setCartoucheText(msg.cartoucheText);
-                        sign.setExit(msg.isExit);
-                        sign.setShowCartouche(msg.showCartouche);
-                        sign.setCartoucheType(msg.cartoucheType);
-                        sign.setPoleHeight(msg.poleHeight);
-                        world.sendBlockUpdated(msg.pos, sign.getBlockState(), sign.getBlockState(), 3);
+
+                        // Vérifications de sécurité serveur
+                        boolean isOwner = sign.getOwnerUUID() == null || sign.getOwnerUUID().equals(player.getUUID());
+                        boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
+                                || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
+
+                        if (!sign.isLocked() || (isOwner && hasKey)) {
+                            if (sign.getOwnerUUID() == null) {
+                                sign.setOwnerUUID(player.getUUID());
+                            }
+
+                            sign.setMainText(msg.mainText);
+                            sign.setSubText(msg.subText);
+                            sign.setCartoucheText(msg.cartoucheText);
+                            sign.setExit(msg.isExit);
+                            sign.setShowCartouche(msg.showCartouche);
+                            sign.setCartoucheType(msg.cartoucheType);
+                            sign.setPoleHeight(msg.poleHeight);
+                            sign.setLocked(msg.locked);
+
+                            world.sendBlockUpdated(msg.pos, sign.getBlockState(), sign.getBlockState(), 3);
+                        }
                     }
                 }
             }
