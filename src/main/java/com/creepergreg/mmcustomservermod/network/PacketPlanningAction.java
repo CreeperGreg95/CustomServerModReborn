@@ -1,0 +1,96 @@
+package com.creepergreg.mmcustomservermod.network;
+
+import com.creepergreg.mmcustomservermod.logic.RaceStateManager;
+import net.minecraft.network.PacketBuffer;
+import net.minecraftforge.fml.network.NetworkEvent;
+
+import java.util.function.Supplier;
+
+public class PacketPlanningAction {
+
+    public enum Action {
+        START,
+        NEXT_PHASE,
+        PREV_PHASE,
+        TOGGLE_PAUSE,
+        ADD_LAP,
+        REMOVE_LAP,
+        RESET
+    }
+
+    private final Action action;
+    private final String category;
+    private final String gpName;
+    private final int laps;
+    private final int waitSighting;
+    private final int waitGrid;
+
+    // Constructeur pour les actions simples (NEXT, PAUSE, RESET...)
+    public PacketPlanningAction(Action action) {
+        this(action, "MotoGP", "#SanMarinoGP", 20, 60, 120);
+    }
+
+    // Constructeur pour START (avec configuration)
+    public PacketPlanningAction(Action action, String category, String gpName, int laps, int waitSighting, int waitGrid) {
+        this.action = action;
+        this.category = category;
+        this.gpName = gpName;
+        this.laps = laps;
+        this.waitSighting = waitSighting;
+        this.waitGrid = waitGrid;
+    }
+
+    public static void encode(PacketPlanningAction msg, PacketBuffer buf) {
+        buf.writeEnum(msg.action);
+        buf.writeUtf(msg.category);
+        buf.writeUtf(msg.gpName);
+        buf.writeInt(msg.laps);
+        buf.writeInt(msg.waitSighting);
+        buf.writeInt(msg.waitGrid);
+    }
+
+    public static PacketPlanningAction decode(PacketBuffer buf) {
+        return new PacketPlanningAction(
+                buf.readEnum(Action.class),
+                buf.readUtf(32767),
+                buf.readUtf(32767),
+                buf.readInt(),
+                buf.readInt(),
+                buf.readInt()
+        );
+    }
+
+    public static void handle(PacketPlanningAction msg, Supplier<NetworkEvent.Context> ctx) {
+        ctx.get().enqueueWork(() -> {
+            RaceStateManager manager = RaceStateManager.INSTANCE;
+
+            switch (msg.action) {
+                case START:
+                    manager.startPlanning(msg.category, msg.gpName, msg.laps, msg.waitSighting, msg.waitGrid);
+                    break;
+                case NEXT_PHASE:
+                    manager.nextPhase();
+                    break;
+                case PREV_PHASE:
+                    manager.previousPhase();
+                    break;
+                case TOGGLE_PAUSE:
+                    manager.togglePause();
+                    break;
+                case ADD_LAP:
+                    // Ajoute un tour manuellement en cas d'erreur
+                    if (manager.getLapsRemaining() < manager.getTotalLaps()) {
+                        manager.onLapCrossed(); // Logique inverse ou ajout direct
+                    }
+                    break;
+                case REMOVE_LAP:
+                    manager.onLapCrossed();
+                    break;
+                case RESET:
+                    manager.reset();
+                    break;
+            }
+        });
+        ctx.get().setPacketHandled(true);
+    }
+}

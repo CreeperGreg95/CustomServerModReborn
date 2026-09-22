@@ -8,7 +8,6 @@ public class ModNetwork {
 
     private static final String PROTOCOL_VERSION = "1";
 
-    // Le canal utilisé pour envoyer les paquets
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mmcustomservermod", "main"),
             () -> PROTOCOL_VERSION,
@@ -34,6 +33,43 @@ public class ModNetwork {
                 .encoder(SubmitQuizAnswerPacket::encode)
                 .decoder(SubmitQuizAnswerPacket::decode)
                 .consumer(SubmitQuizAnswerPacket::handle)
+                .add();
+
+        // Paquet 3 : Serveur -> Client (Déclencher l'overlay MotoGP)
+        CHANNEL.messageBuilder(PacketTriggerMotoGP.class, nextId())
+                .encoder(PacketTriggerMotoGP::encode)
+                .decoder(PacketTriggerMotoGP::decode)
+                .consumer(PacketTriggerMotoGP::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketPlanningAction.class, nextId())
+                .encoder(PacketPlanningAction::encode)
+                .decoder(PacketPlanningAction::decode)
+                .consumer(PacketPlanningAction::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketOpenMotoGPPlanning.class, nextId())
+                .encoder(PacketOpenMotoGPPlanning::encode)
+                .decoder(PacketOpenMotoGPPlanning::decode)
+                .consumer(PacketOpenMotoGPPlanning::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketSyncRaceState.class, nextId())
+                .encoder(PacketSyncRaceState::encode)
+                .decoder(PacketSyncRaceState::decode)
+                .consumer(PacketSyncRaceState::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketOpenMotoGPSettings.class, nextId())
+                .encoder(PacketOpenMotoGPSettings::encode)
+                .decoder(PacketOpenMotoGPSettings::decode)
+                .consumer(PacketOpenMotoGPSettings::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketApplyMotoGPSettings.class, nextId())
+                .encoder(PacketApplyMotoGPSettings::encode)
+                .decoder(PacketApplyMotoGPSettings::decode)
+                .consumer(PacketApplyMotoGPSettings::handle)
                 .add();
     }
 }
