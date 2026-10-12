@@ -1,0 +1,97 @@
+package com.creepergreg.mmcustomservermod.motogp.network;
+
+import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
+import com.creepergreg.mmcustomservermod.motogp.hud.tower.TimingTowerHud;
+import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ClientRaceData {
+    public static String category = "MotoGP";
+    public static String session  = "";
+    public static String gpName   = "#SanMarinoGP";
+    public static RacePhase phase = RacePhase.IDLE;
+    public static int totalLaps = 20;
+    public static int lapsRemaining = 20;
+    public static int timeRemainingSec = 0;
+    public static int sessionDurationSec = 3600;
+    public static boolean isPaused = false;
+
+    public static boolean hudVisible = false;
+    public static int hudAnimationId = 1;
+    private static int lastAnimationId = -1;
+
+    public static List<String> registeredPilotNames = new ArrayList<>();
+    public static Map<String, String> pilotStatuses = new HashMap<>();
+    public static Map<String, Integer> pilotNumbers = new HashMap<>();
+    public static String activeFlag = "OFF";
+    public static int restartCountdownSec = 0;
+
+    public static String latestSectorDelta = "";
+    public static int latestSectorDeltaColor = 0xFF777777;
+
+    public static long currentLapStartTime = 0L;
+    public static String currentLapTimeFormatted = "";
+    public static int[] sectorColors = { 0xFF555555, 0xFF555555, 0xFF555555, 0xFF555555 };
+
+    public static void update(PacketSyncRaceState packet) {
+        category            = packet.category;
+        session             = packet.session;
+        gpName              = packet.gpName;
+        phase               = packet.phase;
+        totalLaps           = packet.totalLaps;
+        lapsRemaining       = packet.lapsRemaining;
+        timeRemainingSec    = packet.timeRemainingSec;
+        sessionDurationSec  = packet.sessionDurationSec > 0 ? packet.sessionDurationSec : 3600;
+        isPaused            = packet.isPaused;
+        hudVisible          = packet.hudVisible;
+        hudAnimationId      = packet.hudAnimationId;
+        activeFlag          = (packet.activeFlag != null) ? packet.activeFlag : "OFF";
+        restartCountdownSec = packet.restartCountdownSec;
+
+        registeredPilotNames.clear();
+        pilotStatuses.clear();
+        if (packet.pilotNames != null) {
+            for (String raw : packet.pilotNames) {
+                if (raw.contains("|")) {
+                    String[] split = raw.split("\\|", 2);
+                    String name = split[0];
+                    String badge = split.length > 1 ? split[1] : "";
+                    registeredPilotNames.add(name);
+                    pilotStatuses.put(name.replaceAll("^[0-9]+\\s+", "").trim(), badge);
+                } else {
+                    registeredPilotNames.add(raw);
+                }
+            }
+        }
+
+        pilotNumbers.clear();
+        if (packet.customNumbers != null) {
+            pilotNumbers.putAll(packet.customNumbers);
+        }
+
+        if (session == null || session.isEmpty() || session.equalsIgnoreCase("none")) {
+            TimingTowerHud.hideTower();
+        }
+
+        if (packet.hudAnimationId != lastAnimationId) {
+            lastAnimationId = packet.hudAnimationId;
+            if (hudVisible) {
+                HudAnimationController.show();
+            } else {
+                HudAnimationController.hide();
+            }
+        }
+    }
+
+    public static void updatePilotStatus(String pilotName, String status) {
+        pilotStatuses.put(pilotName, status);
+    }
+
+    public static void resetPilotStatuses() {
+        pilotStatuses.clear();
+    }
+}

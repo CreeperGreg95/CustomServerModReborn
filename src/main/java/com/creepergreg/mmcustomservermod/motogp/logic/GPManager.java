@@ -1,0 +1,254 @@
+package com.creepergreg.mmcustomservermod.motogp.logic;
+
+import com.creepergreg.mmcustomservermod.motogp.data.GPData;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.event.ClickEvent;
+import net.minecraft.util.text.event.HoverEvent;
+import net.minecraft.world.server.ServerWorld;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+import java.util.*;
+
+public class GPManager {
+    private static final Set<UUID> registeredPilots = new HashSet<>();
+    private static final List<ServerPlayerEntity> activePilotsList = new ArrayList<>();
+    private static final List<String> createdGPs = new ArrayList<>();
+
+    private static final Map<String, Integer> customPilotNumbers = new HashMap<>();
+
+    private static String currentCategory = "MotoGP";
+    private static String currentSession  = "FP1";
+    private static String currentHashtag  = "";
+
+    private static boolean hudVisible   = false;
+    private static int hudAnimationId  = 1;
+    private static boolean towerRequested = false;
+
+    public static String getCurrentCategory() { return currentCategory; }
+    public static String getCurrentSession()  { return currentSession; }
+    public static String getCurrentHashtag()  { return currentHashtag; }
+    public static boolean isHudVisible()      { return hudVisible; }
+    public static int getHudAnimationId()     { return hudAnimationId; }
+    public static boolean isTowerRequested()  { return towerRequested; }
+
+    public static Integer getCustomPilotNumber(String playerName) {
+        if (playerName == null) return null;
+        return customPilotNumbers.get(playerName.toUpperCase());
+    }
+
+    public static void setCustomPilotNumber(String playerName, int number, ServerWorld world) {
+        if (playerName != null) {
+            customPilotNumbers.put(playerName.toUpperCase(), number);
+            syncToAllClients();
+            if (world != null) {
+                GPData.markDirty(world);
+            }
+        }
+    }
+
+    public static Map<String, Integer> getAllCustomPilotNumbers() {
+        return customPilotNumbers;
+    }
+
+    public static void setCategorySilent(String cat) { currentCategory = cat; }
+    public static void setSessionSilent(String sess) { currentSession = sess; }
+    public static void setHashtagSilent(String tag)  { currentHashtag = tag; }
+    public static void setHudVisibleSilent(boolean v){ hudVisible = v; }
+
+    public static void setCategory(String category) {
+        currentCategory = category;
+        SectorManager.resetAllTimings();
+        RaceStateManager.INSTANCE.reset();
+        syncToAllClients();
+    }
+
+    public static void setSession(String session) {
+        if (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) {
+            currentSession = "";
+        } else {
+            currentSession = session.toUpperCase();
+        }
+        SectorManager.resetAllTimings();
+        RaceStateManager.INSTANCE.reset();
+        syncToAllClients();
+    }
+
+    public static void setHashtag(String hashtag) {
+        if (!hashtag.startsWith("#")) hashtag = "#" + hashtag;
+        currentHashtag = hashtag;
+        syncToAllClients();
+    }
+
+    public static void setAll(String category, String session, String hashtag) {
+        if (category != null && !category.isEmpty()) currentCategory = category;
+        if (session != null) currentSession = (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) ? "" : session.toUpperCase();
+        if (hashtag != null && !hashtag.isEmpty()) currentHashtag = hashtag.startsWith("#") ? hashtag : "#" + hashtag;
+
+        SectorManager.resetAllTimings();
+        RaceStateManager.INSTANCE.reset();
+        syncToAllClients();
+    }
+
+    public static void selectGP(String gpName, ServerWorld world) {
+        if (!gpName.startsWith("#")) gpName = "#" + gpName;
+        currentHashtag = gpName;
+        SectorManager.resetAllTimings();
+        RaceStateManager.INSTANCE.reset();
+        syncToAllClients();
+        if (world != null) {
+            GPData.markDirty(world);
+        }
+    }
+
+    public static void selectGP(String gpName) {
+        selectGP(gpName, null);
+    }
+
+    public static boolean showHud(ServerWorld world) {
+        if (createdGPs.isEmpty()) return false;
+
+        boolean validSelection = false;
+        for (String gp : createdGPs) {
+            String formatted = gp.startsWith("#") ? gp : "#" + gp;
+            if (formatted.equalsIgnoreCase(currentHashtag)) {
+                validSelection = true;
+                break;
+            }
+        }
+
+        if (!validSelection) {
+            String firstGp = createdGPs.get(0);
+            currentHashtag = firstGp.startsWith("#") ? firstGp : "#" + firstGp;
+        }
+
+        hudVisible = true;
+        hudAnimationId++;
+        syncToAllClients();
+        if (world != null) {
+            GPData.markDirty(world);
+        }
+        return true;
+    }
+
+    public static void hideHud(ServerWorld world) {
+        hudVisible = false;
+        hudAnimationId++;
+        syncToAllClients();
+        if (world != null) {
+            GPData.markDirty(world);
+        }
+    }
+
+    public static void triggerTowerDisplay() {
+        towerRequested = true;
+        syncToAllClients();
+        towerRequested = false;
+    }
+
+    public static void syncToAllClients() {
+        RaceStateManager.INSTANCE.syncToAll();
+    }
+
+    public static void createGP(String gpName, ServerWorld world) {
+        if (!createdGPs.contains(gpName)) {
+            createdGPs.add(gpName);
+            if (currentHashtag.isEmpty() || currentHashtag.equals("#MotoGP")) {
+                currentHashtag = gpName.startsWith("#") ? gpName : "#" + gpName;
+            }
+            if (world != null) {
+                GPData.markDirty(world);
+            }
+            syncToAllClients();
+        }
+    }
+
+    public static List<String> getCreatedGPs() { return createdGPs; }
+
+    public static void invitePlayerToGP(ServerPlayerEntity player) {
+        ITextComponent message = new StringTextComponent("§6[MotoGP] §e Voulez-vous participer au Grand Prix ? ");
+        ITextComponent yesBtn = new StringTextComponent("§a§l[OUI] ").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/motogp join accept")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Rejoindre"))));
+        ITextComponent noBtn = new StringTextComponent("§c§l[NON]").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/motogp join deny")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Refuser"))));
+        player.sendMessage(message.copy().append(yesBtn).append(noBtn), player.getUUID());
+    }
+
+    public static void handleResponse(ServerPlayerEntity player, boolean accepted) {
+        if (accepted) {
+            registeredPilots.add(player.getUUID());
+            if (!activePilotsList.contains(player)) activePilotsList.add(player);
+            player.sendMessage(new StringTextComponent("§a[MotoGP] Inscription validée !"), player.getUUID());
+        } else {
+            registeredPilots.remove(player.getUUID());
+            activePilotsList.remove(player);
+            player.sendMessage(new StringTextComponent("§c[MotoGP] Inscription refusée."), player.getUUID());
+        }
+    }
+
+    public static List<String> getRegisteredPilotNames() {
+        activePilotsList.removeIf(p -> p == null || !p.isAlive() || p.hasDisconnected());
+
+        activePilotsList.sort((p1, p2) -> {
+            int laps1 = RaceStateManager.INSTANCE.getLapsCompleted(p1.getUUID());
+            int laps2 = RaceStateManager.INSTANCE.getLapsCompleted(p2.getUUID());
+            if (laps1 != laps2) {
+                return Integer.compare(laps2, laps1);
+            }
+            long t1 = SectorManager.getPersonalBestTime(p1.getUUID());
+            long t2 = SectorManager.getPersonalBestTime(p2.getUUID());
+            return Long.compare(t1, t2);
+        });
+
+        List<String> names = new ArrayList<>();
+        int pos = 1;
+        for (ServerPlayerEntity p : activePilotsList) {
+            String badge = SectorManager.getPilotBadge(p.getUUID());
+            names.add((pos++) + "  " + p.getName().getString().toUpperCase() + "|" + badge);
+        }
+        return names.isEmpty() ? Collections.singletonList("NO PILOTS REGISTERED") : names;
+    }
+
+    public static void registerPilot(ServerPlayerEntity player) {
+        if (player != null) {
+            registeredPilots.add(player.getUUID());
+            if (!activePilotsList.contains(player)) {
+                activePilotsList.add(player);
+                syncToAllClients();
+            }
+        }
+    }
+
+    public static void registerAllOnlinePlayers(net.minecraft.server.MinecraftServer server) {
+        if (server == null) return;
+        for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
+            registerPilot(p);
+        }
+        syncToAllClients();
+    }
+
+    // ── COMMANDE /gp flag {circuit} {state} ──────────────────────────────────
+    public static void setCircuitFlagCommand(net.minecraft.world.World world, String circuitId, String stateName) {
+        try {
+            com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState state =
+                    com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState.valueOf(stateName.toUpperCase());
+
+            CircuitFlagManager.setCircuitFlag(world, circuitId, state);
+            syncToAllClients(); // Met immédiatement à jour le bandeau HUD sur tous les clients
+        } catch (IllegalArgumentException ignored) {}
+    }
+
+    //@SubscribeEvent
+    //public static void onPlayerLoggedIn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+    //    if (event.getPlayer() instanceof ServerPlayerEntity) {
+    //        ServerPlayerEntity player = (ServerPlayerEntity) event.getPlayer();
+    //        RaceStateManager.INSTANCE.syncToPlayer(player);
+    //    }
+    //}
+
+    public static void setCustomPilotNumberSilent(String playerName, int number) {
+        if (playerName != null) {
+            customPilotNumbers.put(playerName.toUpperCase(), number);
+        }
+    }
+}

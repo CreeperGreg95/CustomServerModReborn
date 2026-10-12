@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "minecraftmodde:block/flag_panel_base" },
+    "facing=south": { "model": "minecraftmodde:block/flag_panel_base", "y": 180 },
+    "facing=east":  { "model": "minecraftmodde:block/flag_panel_base", "y": 90 },
+    "facing=west":  { "model": "minecraftmodde:block/flag_panel_base", "y": 270 }
+  }
+}

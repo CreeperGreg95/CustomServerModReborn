@@ -59,10 +59,12 @@ public class ScreenConfigScreen extends Screen {
         // Champs de réglage
         this.widthField = new TextFieldWidget(this.font, startX + 14, bottomY, 32, 18, new StringTextComponent("Largeur"));
         this.widthField.setValue(String.valueOf(tileEntity.getDisplayWidth()));
+        this.widthField.setResponder(s -> this.widthField.setTextColor(0xFFFFFF));
         this.children.add(this.widthField);
 
         this.heightField = new TextFieldWidget(this.font, startX + 60, bottomY, 32, 18, new StringTextComponent("Hauteur"));
         this.heightField.setValue(String.valueOf(tileEntity.getDisplayHeight()));
+        this.heightField.setResponder(s -> this.heightField.setTextColor(0xFFFFFF));
         this.children.add(this.heightField);
 
         this.depthSlider = new DepthSlider(startX + 100, bottomY, 75, 18, tileEntity.getDepthOffset());
@@ -114,9 +116,27 @@ public class ScreenConfigScreen extends Screen {
     private void saveAndClose() {
         if (selectedImage == null) return;
 
+        boolean hasError = false;
+
         try {
             float width = Float.parseFloat(this.widthField.getValue());
             float height = Float.parseFloat(this.heightField.getValue());
+
+            // Restriction : Maximum 50 (et minimum supérieur à 0)
+            if (width <= 0 || width > 50) {
+                this.widthField.setTextColor(0xFF5555);
+                hasError = true;
+            }
+            if (height <= 0 || height > 50) {
+                this.heightField.setTextColor(0xFF5555);
+                hasError = true;
+            }
+
+            if (hasError) {
+                this.statusMessage = "Erreur : dimensions (max 50).";
+                return;
+            }
+
             int depth = this.depthSlider.getDepthValue();
             boolean locked = this.lockedCheckbox.selected();
 
@@ -139,6 +159,8 @@ public class ScreenConfigScreen extends Screen {
 
             this.onClose();
         } catch (NumberFormatException e) {
+            this.widthField.setTextColor(0xFF5555);
+            this.heightField.setTextColor(0xFF5555);
             this.statusMessage = "Erreur : dimensions invalides.";
         }
     }
