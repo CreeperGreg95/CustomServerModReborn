@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.network;
 
+import com.creepergreg.mmcustomservermod.motogp.network.*;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.network.NetworkRegistry;
 import net.minecraftforge.fml.network.simple.SimpleChannel;
@@ -70,6 +71,13 @@ public class ModNetwork {
                 .encoder(PacketApplyMotoGPSettings::encode)
                 .decoder(PacketApplyMotoGPSettings::decode)
                 .consumer(PacketApplyMotoGPSettings::handle)
+                .add();
+
+        // ── Nouveau paquet : Synchronisation instantanée des secteurs et chrono en direct ──
+        CHANNEL.messageBuilder(PacketSectorUpdate.class, nextId())
+                .encoder(PacketSectorUpdate::encode)
+                .decoder(PacketSectorUpdate::decode)
+                .consumer(PacketSectorUpdate::handle)
                 .add();
     }
 }

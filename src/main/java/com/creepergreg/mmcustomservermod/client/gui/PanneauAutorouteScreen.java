@@ -41,6 +41,12 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         bgF = new TextFieldWidget(font, leftPos + 120, topPos + 60, 40, 14, new StringTextComponent(""));
         bdF = new TextFieldWidget(font, leftPos + 120, topPos + 75, 40, 14, new StringTextComponent(""));
 
+        // Réinitialisation de la couleur lors de la saisie
+        nvF.setResponder(s -> nvF.setTextColor(0xFFFFFF));
+        lvF.setResponder(s -> lvF.setTextColor(0xFFFFFF));
+        bgF.setResponder(s -> bgF.setTextColor(0xFFFFFF));
+        bdF.setResponder(s -> bdF.setTextColor(0xFFFFFF));
+
         d1F = new TextFieldWidget(font, x, topPos + 110, 155, 14, new StringTextComponent(""));
         d2F = new TextFieldWidget(font, x, topPos + 125, 155, 14, new StringTextComponent(""));
         d3F = new TextFieldWidget(font, x, topPos + 140, 155, 14, new StringTextComponent(""));
@@ -49,6 +55,7 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
         cartF.setResponder(s -> cartF.setTextColor(0xFFFFFF));
 
         distF = new TextFieldWidget(font, x + 50, topPos + 170, 40, 14, new StringTextComponent(""));
+        distF.setResponder(s -> distF.setTextColor(0xFFFFFF));
 
         if (te != null) {
             nvF.setValue(String.valueOf(te.getNbVoies()));
@@ -96,6 +103,16 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
             int bg = Integer.parseInt(bgF.getValue());
             int bd = Integer.parseInt(bdF.getValue());
             int dist = Integer.parseInt(distF.getValue());
+
+            // --- VÉRIFICATION DE LA LONGUEUR TOTALE (Max 25 blocs) ---
+            int totalWidth = (nv * lv) + bg + bd;
+            if (totalWidth > 25) {
+                nvF.setTextColor(0xFF5555);
+                lvF.setTextColor(0xFF5555);
+                bgF.setTextColor(0xFF5555);
+                bdF.setTextColor(0xFF5555);
+                hasError = true;
+            }
 
             if (!hasError) {
                 PacketHandler.INSTANCE.sendToServer(new PanneauAutoroutePacket(

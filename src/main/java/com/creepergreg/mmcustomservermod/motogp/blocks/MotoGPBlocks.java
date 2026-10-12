@@ -1,0 +1,79 @@
+package com.creepergreg.mmcustomservermod.motogp.blocks;
+
+import com.creepergreg.mmcustomservermod.motogp.client.TrackLightItemRenderer;
+import com.creepergreg.mmcustomservermod.motogp.gui.FlagPanelContainer;
+import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
+import com.creepergreg.mmcustomservermod.motogp.tileentity.SectorGateTileEntity;
+import com.creepergreg.mmcustomservermod.motogp.tileentity.TrackLightTileEntity;
+import net.minecraft.block.AbstractBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.inventory.container.ContainerType;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.Item;
+import net.minecraft.tileentity.TileEntityType;
+import net.minecraftforge.common.extensions.IForgeContainerType;
+import net.minecraftforge.fml.RegistryObject;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+
+public class MotoGPBlocks {
+
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, "minecraftmodde");
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "minecraftmodde");
+    public static final DeferredRegister<TileEntityType<?>> TILE_ENTITIES = DeferredRegister.create(ForgeRegistries.TILE_ENTITIES, "minecraftmodde");
+
+    public static final RegistryObject<Block> SECTOR_GATE = BLOCKS.register("sector_gate",
+            () -> new SectorGateBlock(AbstractBlock.Properties.of(Material.PORTAL).strength(-1.0f, 3600000.0f).noCollission().noOcclusion()));
+
+    public static final RegistryObject<Item> SECTOR_GATE_ITEM = ITEMS.register("sector_gate",
+            () -> new BlockItem(SECTOR_GATE.get(), new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
+
+    public static final RegistryObject<Block> TRACK_LIMIT = BLOCKS.register("track_limit",
+            () -> new TrackLimitBlock(AbstractBlock.Properties.of(Material.STONE).strength(1.5f)));
+
+    public static final RegistryObject<Item> TRACK_LIMIT_ITEM = ITEMS.register("track_limit",
+            () -> new BlockItem(TRACK_LIMIT.get(), new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
+
+    public static final RegistryObject<TileEntityType<SectorGateTileEntity>> SECTOR_GATE_TILE = TILE_ENTITIES.register("sector_gate_tile",
+            () -> TileEntityType.Builder.of(SectorGateTileEntity::new, SECTOR_GATE.get()).build(null));
+
+    public static final RegistryObject<Block> FINISH_LINE = BLOCKS.register("finish_line",
+            () -> new FinishLineBlock(AbstractBlock.Properties.of(Material.STONE).strength(1.5f)));
+
+    public static final RegistryObject<Item> FINISH_LINE_ITEM = ITEMS.register("finish_line",
+            () -> new BlockItem(FINISH_LINE.get(), new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
+
+    public static final RegistryObject<Block> TRACK_LIGHT = BLOCKS.register("track_light",
+            () -> new TrackLightBlock(AbstractBlock.Properties.of(Material.METAL)
+                    .strength(1.5f)
+                    .requiresCorrectToolForDrops()
+                    .lightLevel(state -> 15)));
+
+    public static final RegistryObject<Item> TRACK_LIGHT_ITEM = ITEMS.register("track_light",
+            () -> new BlockItem(TRACK_LIGHT.get(), new Item.Properties()
+                    .tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)
+                    .setISTER(TrackLightItemRenderer.PROVIDER)));
+
+    public static final RegistryObject<TileEntityType<TrackLightTileEntity>> TRACK_LIGHT_TILE = TILE_ENTITIES.register("track_light_tile",
+            () -> TileEntityType.Builder.of(TrackLightTileEntity::new, TRACK_LIGHT.get()).build(null));
+
+    public static final DeferredRegister<ContainerType<?>> CONTAINERS =
+            DeferredRegister.create(ForgeRegistries.CONTAINERS, "minecraftmodde");
+
+    public static final RegistryObject<Block> FLAG_PANEL = BLOCKS.register("flag_panel",
+            () -> new FlagPanelBlock(AbstractBlock.Properties.of(Material.METAL)
+                    .strength(1.5f).requiresCorrectToolForDrops()));
+
+    public static final RegistryObject<Item> FLAG_PANEL_ITEM = ITEMS.register("flag_panel",
+            () -> new BlockItem(FLAG_PANEL.get(),
+                    new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
+
+    public static final RegistryObject<TileEntityType<FlagPanelTileEntity>> FLAG_PANEL_TILE =
+            TILE_ENTITIES.register("flag_panel_tile",
+                    () -> TileEntityType.Builder.of(FlagPanelTileEntity::new, FLAG_PANEL.get()).build(null));
+
+    public static final RegistryObject<ContainerType<FlagPanelContainer>> FLAG_PANEL_CONTAINER =
+            CONTAINERS.register("flag_panel_container",
+                    () -> IForgeContainerType.create(FlagPanelContainer::new));
+}

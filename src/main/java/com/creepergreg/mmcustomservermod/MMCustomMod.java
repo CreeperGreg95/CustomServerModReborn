@@ -1,15 +1,21 @@
 package com.creepergreg.mmcustomservermod;
 
-import com.creepergreg.mmcustomservermod.client.BlockifyConfig;
 import com.creepergreg.mmcustomservermod.client.BlockifyHudOverlay;
-import com.creepergreg.mmcustomservermod.client.MotoGPHudOverlay;
+import com.creepergreg.mmcustomservermod.motogp.blocks.MotoGPBlocks;
+import com.creepergreg.mmcustomservermod.motogp.client.FlagPanelRenderer;
+import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudOverlay;
 import com.creepergreg.mmcustomservermod.client.gui.PanneauAutorouteScreen;
 import com.creepergreg.mmcustomservermod.client.gui.PanneauRueScreen;
 import com.creepergreg.mmcustomservermod.client.renderer.*;
 import com.creepergreg.mmcustomservermod.logic.BlockifyCommand;
 import com.creepergreg.mmcustomservermod.init.*;
-import com.creepergreg.mmcustomservermod.logic.MotoGPCommand;
-import com.creepergreg.mmcustomservermod.logic.RaceStateManager;
+import com.creepergreg.mmcustomservermod.motogp.client.TrackLightRenderer;
+import com.creepergreg.mmcustomservermod.motogp.data.GPData;
+import com.creepergreg.mmcustomservermod.motogp.gui.FlagPanelScreen;
+import com.creepergreg.mmcustomservermod.motogp.hud.MotoGPHudManager;
+import com.creepergreg.mmcustomservermod.motogp.logic.MotoGPCommand;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceStateManager;
+import com.creepergreg.mmcustomservermod.motogp.network.ModNetworkMotoGP;
 import com.creepergreg.mmcustomservermod.network.ModNetwork;
 import com.creepergreg.mmcustomservermod.network.PacketHandler;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenPartTileEntity;
@@ -17,15 +23,15 @@ import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
 import net.minecraft.client.gui.ScreenManager;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.RenderTypeLookup;
+import net.minecraft.world.server.ServerWorld;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -41,6 +47,15 @@ public class MMCustomMod {
         SoundInit.SOUNDS.register(bus);
         BlockInit.BLOCKS.register(bus);
         ItemInit.ITEMS.register(bus);
+
+        // Dans le constructeur de votre classe principale du mod :
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+
+        MotoGPBlocks.BLOCKS.register(modEventBus);
+        MotoGPBlocks.ITEMS.register(modEventBus);
+        MotoGPBlocks.TILE_ENTITIES.register(modEventBus);
+
+        MotoGPBlocks.CONTAINERS.register(modEventBus);
 
         // Setup commun (Packets)
         bus.addListener(this::setup);
@@ -69,7 +84,10 @@ public class MMCustomMod {
     }
 
     private void setup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(ModNetwork::registerPackets);
+        event.enqueueWork(() -> {
+            ModNetwork.registerPackets();
+            ModNetworkMotoGP.register();   // ← ajouter
+        });
     }
 
     private void onPlayerLoggedIn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
@@ -109,9 +127,15 @@ public class MMCustomMod {
         event.enqueueWork(() -> {
             ClientRegistry.bindTileEntityRenderer(ModTileEntities.PANNEAU_AUTOROUTE.get(), PanneauAutorouteRenderer::new);
             ClientRegistry.bindTileEntityRenderer(ModTileEntities.PANNEAU_AGGLO_TE.get(), PanneauAggloRenderer::new);
+            ClientRegistry.bindTileEntityRenderer(
+                    MotoGPBlocks.TRACK_LIGHT_TILE.get(),
+                    TrackLightRenderer::new);
 
             ScreenManager.register(ContainerInit.PANNEAU_AUTOROUTE_GUI.get(), PanneauAutorouteScreen::new);
             ScreenManager.register(ContainerInit.PANNEAU_GUI.get(), PanneauRueScreen::new);
+
+            ClientRegistry.bindTileEntityRenderer(MotoGPBlocks.FLAG_PANEL_TILE.get(), FlagPanelRenderer::new);
+            ScreenManager.register(MotoGPBlocks.FLAG_PANEL_CONTAINER.get(), FlagPanelScreen::new);
 
             RenderTypeLookup.setRenderLayer(BlockInit.PANNEAU_AUTOROUTE.get(), RenderType.cutout());
             RenderTypeLookup.setRenderLayer(BlockInit.FRANCE_LIMIT.get(), RenderType.cutout());
@@ -119,9 +143,16 @@ public class MMCustomMod {
             RenderTypeLookup.setRenderLayer(BlockInit.SCREEN_BLOCK.get(), RenderType.cutout());
 
             // Enregistrement des HUDs
-            MinecraftForge.EVENT_BUS.register(new MotoGPHudOverlay());
+            MinecraftForge.EVENT_BUS.register(new MotoGPHudManager());
             MinecraftForge.EVENT_BUS.register(new BlockifyHudOverlay()); // <-- HUD PAROLES & MUSIQUE
         });
+    }
+
+    @SubscribeEvent
+    public void onWorldLoad(WorldEvent.Load event) {
+        if (event.getWorld() instanceof ServerWorld) {
+            GPData.get((ServerWorld) event.getWorld());
+        }
     }
 
     @SubscribeEvent

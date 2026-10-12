@@ -4,13 +4,13 @@ license="Academic Free License v3.0"
 
 [[mods]]
 modId="minecraftmodde"
-version="2.0.5.375"
+version="2.0.6.2957"
 displayName="CustomServerMod (CSM) Reborn"
 credits="EpicOnixYT,CreeperGreg95"
-displayURL="https://creepergreg951.eu"
+displayURL="https://minecraftmodde.creepergreg951.eu"
 authors="CreeperGreg95"
 description='''
-Exclusive mod for Minecraft Moddé Saison 2.5 Minecraft Server. Rewritten from MCreator to actual code.
+Exclusive mod for Minecraft Moddé Saison 2.5 Minecraft Server. If it goes out one day, it will be my greatest creation for sure.
 '''
 
 [[dependencies.minecraftmodde]]

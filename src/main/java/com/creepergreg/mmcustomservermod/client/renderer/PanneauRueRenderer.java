@@ -13,8 +13,6 @@ import net.minecraft.util.math.vector.Vector3f;
 
 public class PanneauRueRenderer extends TileEntityRenderer<PanneauRueTileEntity> {
 
-    // Réduit pour ne pas toucher les bordures blanches verticales
-    // 70 est une valeur sûre pour laisser une petite marge interne
     private static final float MAX_WIDTH = 72.0F;
 
     public PanneauRueRenderer(TileEntityRendererDispatcher dispatcher) {
@@ -41,24 +39,21 @@ public class PanneauRueRenderer extends TileEntityRenderer<PanneauRueTileEntity>
         }
         ms.mulPose(Vector3f.YP.rotationDegrees(yRot));
 
-        // On pousse le texte vers le bas (0.15D) pour qu'il ne flotte plus au dessus
-        // On ajuste le Z (0.438D) pour qu'il soit juste collé à la surface
-        ms.translate(0.0D, -0.18D, 0.438D);
+        // Ajustements de position
+        ms.translate(0.0D, -0.18D, 0.437D); // 0.437D évite que le texte se confonde exactement avec la face du bloc
         ms.mulPose(Vector3f.ZP.rotationDegrees(180F));
 
-        // On réduit un peu le scale de base pour avoir plus de précision
         float baseScale = 0.010F;
         ms.scale(baseScale, baseScale, baseScale);
 
         // 2. Rendu des lignes
-        // Y -12 = Haut du panneau / Y 4 = Bas du panneau
-        renderScaledLine(ms, buffer, font, te.getCityName(), -12, 0.7f);
-        renderScaledLine(ms, buffer, font, te.getRoadName(), 6, 1.1f);
+        renderScaledLine(ms, buffer, font, te.getCityName(), -12, 0.7f, combinedLight);
+        renderScaledLine(ms, buffer, font, te.getRoadName(), 6, 1.1f, combinedLight);
 
         ms.popPose();
     }
 
-    private void renderScaledLine(MatrixStack ms, IRenderTypeBuffer buffer, FontRenderer font, String text, float yOffset, float size) {
+    private void renderScaledLine(MatrixStack ms, IRenderTypeBuffer buffer, FontRenderer font, String text, float yOffset, float size, int combinedLight) {
         if (text == null || text.isEmpty()) return;
 
         ms.pushPose();
@@ -66,28 +61,26 @@ public class PanneauRueRenderer extends TileEntityRenderer<PanneauRueTileEntity>
 
         float textWidth = font.width(text);
 
-        // Calcul du scale pour respecter MAX_WIDTH
         float scaleFactor;
         if (textWidth * size > MAX_WIDTH) {
-            scaleFactor = MAX_WIDTH / textWidth; // On force la largeur max
+            scaleFactor = MAX_WIDTH / textWidth;
         } else {
-            scaleFactor = size; // On garde la taille désirée si c'est assez court
+            scaleFactor = size;
         }
 
         ms.scale(scaleFactor, scaleFactor, 1.0F);
 
-        // Centrage horizontal parfait
         font.drawInBatch(
                 text,
                 -(textWidth / 2.0F),
                 0,
                 0xFFFFFF,
-                false,
+                false,                // Empêche de voir le texte à travers les murs
                 ms.last().pose(),
                 buffer,
-                true,
+                false,                // Doit être à false pour un affichage standard dans le monde
                 0,
-                0xF000F0
+                combinedLight         // <-- On remet la vraie lumière pour que le texte ne soit pas noir/invisible
         );
 
         ms.popPose();

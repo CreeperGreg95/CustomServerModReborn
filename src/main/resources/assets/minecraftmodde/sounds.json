@@ -1,22 +1,45 @@
 {
   "nationalanthemofeurope": {
-    "category": "music",
-    "subtitle": "subtitles.nationalanthemofeurope",
+    "sounds": [
+      "minecraftmodde:hungryforthechase"
+    ]
+  },
+  "forgivemespokilulu": {
+    "sounds": [
+      "minecraftmodde:forgivemespokilulu"
+    ]
+  },
+  "menu_infinitefusion": {
     "sounds": [
       {
-        "name": "minecraftmodde:hungryforthechase",
+        "name": "minecraftmodde:menu_infinitefusion",
         "stream": true
       }
     ]
   },
-  "forgivemespokilulu": {
-    "category": "music",
-    "subtitle": "subtitles.forgivemespokilulu",
+  "mgp_countdown": {
     "sounds": [
-      {
-        "name": "minecraftmodde:forgivemespokilulu",
-        "stream": true
-      }
+      "minecraftmodde:mgpcountdown"
+    ]
+  },
+  "mgp_no_live": {
+    "sounds": [
+      "minecraftmodde:mgpnolive"
+    ]
+  },
+  "mgp_opening_sequence": {
+    "sounds": [
+      "minecraftmodde:mgpopeningsequence"
+    ]
+  },
+  "mgp_opening_titles_1": {
+    "sounds": [
+      "minecraftmodde:mgpopeningtitles1"
+    ]
+  },
+  "mgp_opening_titles_2": {
+    "sounds": [
+      "minecraftmodde:mgpopeningtitles2"
     ]
   }
 }
