@@ -38,8 +38,13 @@ public class SessionBadgeHud implements IHudComponent {
     private long stateStartTime = 0L;
     private int  exitStartX     = 18;
     private int  lastSeenAnimId = -1;
+    // Une reprise de course peut afficher silencieusement le HUD sans changer
+    // hudAnimationId. Detecter aussi le changement de visibilite.
+    private boolean lastSeenHudVisible = false;
 
     private RacePhase lastSeenPhase = RacePhase.IDLE;
+    // A first client sync / map reconnection must never replay LIGHTS OUT.
+    private boolean initialPhaseObserved = false;
     private int hideInitialHeight = 66;
     private boolean hideHadTimer = false;
 
@@ -52,6 +57,11 @@ public class SessionBadgeHud implements IHudComponent {
     private boolean towerTriggered = false;
 
     private static int currentBadgeWidth = 112;
+
+    private static boolean isRedFlagDisplay() {
+        return ClientRaceData.activeFlag != null &&
+                ClientRaceData.activeFlag.toUpperCase(java.util.Locale.ROOT).contains("RED");
+    }
 
     public static int getBadgeWidth() {
         return Math.max(96, currentBadgeWidth);
@@ -111,8 +121,10 @@ public class SessionBadgeHud implements IHudComponent {
 
         long now = System.currentTimeMillis();
 
-        if (ClientRaceData.hudAnimationId != lastSeenAnimId) {
+        if (ClientRaceData.hudAnimationId != lastSeenAnimId
+                || ClientRaceData.hudVisible != lastSeenHudVisible) {
             lastSeenAnimId = ClientRaceData.hudAnimationId;
+            lastSeenHudVisible = ClientRaceData.hudVisible;
             raceStartTimestamp = 0L;
             towerTriggered = false;
 
@@ -175,11 +187,21 @@ public class SessionBadgeHud implements IHudComponent {
             }
         }
 
+        if (!initialPhaseObserved) {
+            initialPhaseObserved = true;
+            lastSeenPhase = ClientRaceData.phase;
+        }
         if (ClientRaceData.phase != lastSeenPhase) {
+            RacePhase previousPhase = lastSeenPhase;
             if (ClientRaceData.phase == RacePhase.RACE) {
-                if (!isTimedSession(activeSession)) {
+                // Only a genuine transition from the five start lights starts
+                // the broadcast START animation, never login or world load.
+                if (!isTimedSession(activeSession) && previousPhase == RacePhase.START_SEQUENCE &&
+                        !isRedFlagDisplay()) {
                     raceStartTimestamp = now;
                     towerTriggered = false;
+                } else {
+                    raceStartTimestamp = 0L;
                 }
                 timerAutoFolded = false;
                 isAutoFoldingTimer = false;
@@ -216,7 +238,12 @@ public class SessionBadgeHud implements IHudComponent {
         hashtagComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP).withColor(TextFormatting.WHITE));
 
         // Déroulement du départ de course
-        boolean isRaceStarting = isRaceOrSprint && raceStartTimestamp > 0 && (ClientRaceData.phase == RacePhase.RACE || ClientRaceData.phase == RacePhase.START_SEQUENCE);
+        // Never run the TV start / lap-count reveal while the lights are still red
+        // or while the race is interrupted.
+        boolean redFlag = ClientRaceData.activeFlag != null &&
+                ClientRaceData.activeFlag.toUpperCase(java.util.Locale.ROOT).contains("RED");
+        boolean isRaceStarting = isRaceOrSprint && raceStartTimestamp > 0 &&
+                ClientRaceData.phase == RacePhase.RACE && !redFlag;
         long raceElapsed = (raceStartTimestamp > 0) ? (now - raceStartTimestamp) : 0L;
 
         boolean showStartBanner    = isRaceStarting && (raceElapsed < 6000L);

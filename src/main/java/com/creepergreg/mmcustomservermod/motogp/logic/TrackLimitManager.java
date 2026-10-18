@@ -15,7 +15,8 @@ public class TrackLimitManager {
 
         UUID id = player.getUUID();
         long now = player.level.getGameTime();
-        if (lastWarningTick.getOrDefault(id, 0L) + COOLDOWN_TICKS > now) return;
+        Long last = lastWarningTick.get(id);
+        if (last != null && now - last >= 0 && now - last < COOLDOWN_TICKS) return;
 
         lastWarningTick.put(id, now);
         PenaltyManager.addWarning(player);

@@ -3,6 +3,7 @@ package com.creepergreg.mmcustomservermod.motogp.hud.banner;
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
+import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import net.minecraft.client.Minecraft;
@@ -22,16 +23,23 @@ public class FlagBannerHud implements IHudComponent {
     @Override
     public boolean isVisible() {
         if (!ClientRaceData.hudVisible) return false;
+
+        // Empêche formellement de superposer TRACK CLEAR sur WARM UP LAP ou SIGHTING LAP
+        if (ClientRaceData.phase == RacePhase.SIGHTING_LAP || ClientRaceData.phase == RacePhase.WARMUP_LAP) {
+            return false;
+        }
+
         String flag = ClientRaceData.activeFlag != null ? ClientRaceData.activeFlag.toUpperCase() : "OFF";
         return !flag.equals("OFF") || animProgress > 0.01f;
     }
 
     @Override
     public void render(MatrixStack ms, Minecraft mc, FontRenderer font, float partialTicks) {
+        if (!isVisible()) return;
+
         long now = System.currentTimeMillis();
         String flag = ClientRaceData.activeFlag != null ? ClientRaceData.activeFlag.toUpperCase() : "OFF";
 
-        // Détection immédiate du changement de drapeau
         if (!flag.equals(activeFlag)) {
             activeFlag = flag;
             stateChangeTime = now;
@@ -74,7 +82,6 @@ public class FlagBannerHud implements IHudComponent {
             animProgress = Math.max(0f, 1f - HudAnimationController.easeInCubic(Math.min(1f, elapsed / 250.0f)));
         }
 
-        // Si totalement fermé ou aucun texte valide, on ne dessine rien (JAMAIS DE BANNIERE "OFF")
         if (animProgress <= 0.01f || bannerText.isEmpty()) return;
 
         StringTextComponent textComp = new StringTextComponent(bannerText);
@@ -85,7 +92,6 @@ public class FlagBannerHud implements IHudComponent {
         int bannerWidth = textW + 36;
         int bevel = 5;
 
-        // ── POSITIONNEMENT : PARFAITEMENT AU MILIEU EN HAUT DE L'ÉCRAN ──────
         int screenWidth = mc.getWindow().getGuiScaledWidth();
         int bannerX = (screenWidth - bannerWidth) / 2;
 

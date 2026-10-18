@@ -22,7 +22,8 @@ public class ClientRaceData {
 
     public static boolean hudVisible = false;
     public static int hudAnimationId = 1;
-    private static int lastAnimationId = -1;
+    private static int lastAnimationId = -999;
+    private static boolean isFirstSync = true;
 
     public static List<String> registeredPilotNames = new ArrayList<>();
     public static Map<String, String> pilotStatuses = new HashMap<>();
@@ -77,14 +78,33 @@ public class ClientRaceData {
             TimingTowerHud.hideTower();
         }
 
-        if (packet.hudAnimationId != lastAnimationId) {
+        // Filtre au premier join / chargement du monde
+        if (isFirstSync) {
+            isFirstSync = false;
             lastAnimationId = packet.hudAnimationId;
             if (hudVisible) {
                 HudAnimationController.show();
             } else {
                 HudAnimationController.hide();
             }
+            return;
         }
+
+        if (packet.hudAnimationId != lastAnimationId) {
+            lastAnimationId = packet.hudAnimationId;
+            if (hudVisible) {
+                HudAnimationController.show();
+                com.creepergreg.mmcustomservermod.motogp.client.MotoGPAudioManager.playOpeningSequence();
+            } else {
+                HudAnimationController.hide();
+                com.creepergreg.mmcustomservermod.motogp.client.MotoGPAudioManager.stopAll(0.08f);
+            }
+        }
+    }
+
+    public static void resetSyncState() {
+        isFirstSync = true;
+        lastAnimationId = -999;
     }
 
     public static void updatePilotStatus(String pilotName, String status) {

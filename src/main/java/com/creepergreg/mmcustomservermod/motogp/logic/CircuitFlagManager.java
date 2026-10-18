@@ -31,23 +31,36 @@ public class CircuitFlagManager {
     public static void setCircuitFlag(World world, String hashtag, FlagPanelTileEntity.FlagState state) {
         if (hashtag == null || hashtag.isEmpty()) return;
         String key = normalizeCircuitId(hashtag);
+        // Charger d'abord l'etat du monde : markDirty ne doit pas charger
+        // la sauvegarde apres avoir deja modifie la map en memoire.
+        if (world instanceof ServerWorld) GPData.get((ServerWorld) world);
 
+        // Un drapeau sur un AUTRE circuit ne doit jamais suspendre la course active.
+        final boolean activeCircuit = key.equals(normalizeCircuitId(GPManager.getCurrentHashtag()));
+        if (state == FlagPanelTileEntity.FlagState.RED_FLASHING && activeCircuit) {
+            RaceStateManager.INSTANCE.cancelPendingRestartOnRedFlag();
+        }
+
+        FlagPanelTileEntity.FlagState previous = circuitFlags.getOrDefault(key, FlagPanelTileEntity.FlagState.OFF);
         circuitFlags.put(key, state);
+        if (state == FlagPanelTileEntity.FlagState.RED_FLASHING && previous != state
+                && activeCircuit
+                && RaceStateManager.INSTANCE.getCurrentPhase() == RacePhase.RACE) {
+            RaceDirectionAnnouncements.redFlag();
+        }
 
-        if (state == FlagPanelTileEntity.FlagState.GREEN_FLASHING || state == FlagPanelTileEntity.FlagState.GREEN_FLASHING) {
-            greenFlagTimers.put(key, 20 * 20); // 20 secondes = 400 ticks
+        if (state == FlagPanelTileEntity.FlagState.GREEN_FLASHING) {
+            greenFlagTimers.put(key, 20 * 20);
         } else {
             greenFlagTimers.remove(key);
         }
 
         updatePanels(world, key, state);
 
-        // Sauvegarde sur le disque
         if (world instanceof ServerWorld) {
             GPData.markDirty((ServerWorld) world);
         }
 
-        // Sync réseau immédiate
         RaceStateManager.INSTANCE.syncToAll();
     }
 
@@ -58,7 +71,7 @@ public class CircuitFlagManager {
     public static boolean isRedFlagActive() {
         String current = GPManager.getCurrentHashtag();
         FlagPanelTileEntity.FlagState s = getCircuitFlag(current);
-        return s == FlagPanelTileEntity.FlagState.RED_FLASHING || s == FlagPanelTileEntity.FlagState.RED_FLASHING;
+        return s == FlagPanelTileEntity.FlagState.RED_FLASHING;
     }
 
     public static void registerPanel(String hashtag, BlockPos pos) {
@@ -75,10 +88,18 @@ public class CircuitFlagManager {
     private static void updatePanels(World world, String hashtag, FlagPanelTileEntity.FlagState state) {
         if (world == null) return;
         String key = normalizeCircuitId(hashtag);
-        Set<BlockPos> positions = circuitPanels.get(key);
-        if (positions == null) return;
 
-        for (BlockPos p : positions) {
+        Set<BlockPos> targetPositions = new HashSet<>();
+        if (circuitPanels.containsKey(key)) {
+            targetPositions.addAll(circuitPanels.get(key));
+        }
+
+        String activeGp = normalizeCircuitId(GPManager.getCurrentHashtag());
+        if (key.equals(activeGp) && circuitPanels.containsKey("default")) {
+            targetPositions.addAll(circuitPanels.get("default"));
+        }
+
+        for (BlockPos p : targetPositions) {
             if (world.isLoaded(p)) {
                 if (world.getBlockEntity(p) instanceof FlagPanelTileEntity) {
                     ((FlagPanelTileEntity) world.getBlockEntity(p)).setFlagState(state);
@@ -91,6 +112,8 @@ public class CircuitFlagManager {
     public static void restoreAllFlags(Map<String, FlagPanelTileEntity.FlagState> map) {
         circuitFlags.clear();
         if (map != null) circuitFlags.putAll(map);
+        // Les timers en RAM ne doivent jamais survivre a un rechargement.
+        greenFlagTimers.clear();
     }
 
     @SubscribeEvent

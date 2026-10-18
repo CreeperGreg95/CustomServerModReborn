@@ -1,24 +1,27 @@
 package com.creepergreg.mmcustomservermod.motogp.logic;
 
 import com.creepergreg.mmcustomservermod.motogp.tileentity.TrackLightTileEntity;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import net.minecraft.tileentity.TileEntity;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
 import java.util.Random;
 
 public class RaceStartLightingManager {
 
-    private static final List<BlockPos> registeredStartLights = new ArrayList<>();
-    private static int randomHoldTimeSec = 4; // Temps d'attente fixe calculé pour le départ
-    private static boolean lightsAreOn = false;
+    private static final Set<BlockPos> registeredStartLights = new HashSet<>();
+    private static final Random RAND = new Random();
+
+    // Séquence : 5 secondes d'allumage progressif + Hold aléatoire entre 2 et 5 secondes
+    private static int startSequenceTickCounter = 0;
+    private static int randomHoldTicks = 60; // 3 secondes par défaut en ticks (20 t/s)
+    private static boolean sequenceRunning = false;
 
     public static void registerLight(BlockPos pos) {
-        if (!registeredStartLights.contains(pos)) {
-            registeredStartLights.add(pos);
-        }
+        registeredStartLights.add(pos.immutable());
     }
 
     public static void unregisterLight(BlockPos pos) {
@@ -26,46 +29,90 @@ public class RaceStartLightingManager {
     }
 
     /**
-     * Appelée au début de la phase START_SEQUENCE pour définir un temps d'attente aléatoire (entre 3 et 5 secondes)
+     * Initialise la séquence de départ MotoGP officielle
      */
     public static void initStartSequence() {
-        Random rand = new Random();
-        // Aléatoire entre 3 et 5 secondes (3, 4 ou 5)
-        randomHoldTimeSec = 3 + rand.nextInt(3);
-        lightsAreOn = true;
+        startSequenceTickCounter = 0;
+        // Hold aléatoire de 2 à 5 secondes inclus.
+        randomHoldTicks = 40 + RAND.nextInt(61);
+        sequenceRunning = true;
     }
 
     /**
-     * Gère l'affichage des feux pendant la phase START_SEQUENCE
+     * À appeler chaque tick serveur (ou via la boucle de phase de course).
+     * @return true tant que la procédure tourne, false dès que les feux s'éteignent (DÉPART !)
      */
-    public static void updateStartSequence(World world, int timeRemainingSec) {
-        TrackLightTileEntity.LightState targetState;
+    public static boolean tickStartSequence(World world) {
+        if (!sequenceRunning) return false;
 
-        // Si le temps restant est supérieur au délai aléatoire, les feux sont allumés (FIXES)
-        // Dès que le temps atteint 0 (ou passe sous le seuil), c'est l'extinction (LIGHTS OUT)
-        if (timeRemainingSec > 0) {
-            targetState = TrackLightTileEntity.LightState.RED_FIXED; // Tous les feux rouges allumés d'un bloc
+        // 1 seconde = 20 ticks
+        TrackLightTileEntity.LightState state;
+
+        if (startSequenceTickCounter < 20) {
+            state = TrackLightTileEntity.LightState.START_1;
+        } else if (startSequenceTickCounter < 40) {
+            state = TrackLightTileEntity.LightState.START_2;
+        } else if (startSequenceTickCounter < 60) {
+            state = TrackLightTileEntity.LightState.START_3;
+        } else if (startSequenceTickCounter < 80) {
+            state = TrackLightTileEntity.LightState.START_4;
+        } else if (startSequenceTickCounter < 100 + randomHoldTicks) {
+            // Tous les feux sont allumés (START_5) pendant le Hold Time
+            state = TrackLightTileEntity.LightState.START_5;
         } else {
-            targetState = TrackLightTileEntity.LightState.OFF; // EXTINCTION DES FEUX !
-            lightsAreOn = false;
+            // LIGHTS OUT ! Extinction complète = DEPART !
+            turnOffAllLights(world);
+            sequenceRunning = false;
+            return false;
         }
 
-        // Applique l'état à tous les feux enregistrés sur la grille
-        for (BlockPos pos : registeredStartLights) {
-            TileEntity te = world.getBlockEntity(pos);
-            if (te instanceof TrackLightTileEntity) {
-                ((TrackLightTileEntity) te).setCurrentState(targetState);
+        applyStateToAll(world, state);
+        startSequenceTickCounter++;
+        return true;
+    }
+
+    /**
+     * Alternative compatible avec un décompte en secondes (si appelé via timeRemainingSec)
+     */
+    public static void updateStartSequence(World world, int elapsedSec) {
+        TrackLightTileEntity.LightState targetState;
+
+        switch (elapsedSec) {
+            case 1: targetState = TrackLightTileEntity.LightState.START_1; break;
+            case 2: targetState = TrackLightTileEntity.LightState.START_2; break;
+            case 3: targetState = TrackLightTileEntity.LightState.START_3; break;
+            case 4: targetState = TrackLightTileEntity.LightState.START_4; break;
+            case 5:
+            default:
+                targetState = TrackLightTileEntity.LightState.START_5;
+                break;
+        }
+
+        applyStateToAll(world, targetState);
+    }
+
+    public static void applyStateToAll(World world, TrackLightTileEntity.LightState state) {
+        if (world == null || world.isClientSide) return;
+        Iterator<BlockPos> it = registeredStartLights.iterator();
+        while (it.hasNext()) {
+            BlockPos pos = it.next();
+            if (world.isLoaded(pos)) {
+                TileEntity te = world.getBlockEntity(pos);
+                if (te instanceof TrackLightTileEntity) {
+                    ((TrackLightTileEntity) te).setCurrentState(state);
+                } else {
+                    it.remove(); // Ancien bloc détruit/remplacé
+                }
             }
         }
     }
 
     public static void turnOffAllLights(World world) {
-        for (BlockPos pos : registeredStartLights) {
-            TileEntity te = world.getBlockEntity(pos);
-            if (te instanceof TrackLightTileEntity) {
-                ((TrackLightTileEntity) te).setCurrentState(TrackLightTileEntity.LightState.OFF);
-            }
-        }
-        lightsAreOn = false;
+        applyStateToAll(world, TrackLightTileEntity.LightState.OFF);
+        sequenceRunning = false;
+    }
+
+    public static boolean isSequenceRunning() {
+        return sequenceRunning;
     }
 }

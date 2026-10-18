@@ -1,22 +1,21 @@
 package com.creepergreg.mmcustomservermod.motogp.client;
 
+import com.creepergreg.mmcustomservermod.motogp.blocks.FlagPanelBlock;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
-
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.vertex.IVertexBuilder;
-
 import net.minecraft.client.renderer.IRenderTypeBuffer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.util.Direction;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.vector.Vector3f;
 
-public class FlagPanelRenderer
-        extends TileEntityRenderer<FlagPanelTileEntity> {
+public class FlagPanelRenderer extends TileEntityRenderer<FlagPanelTileEntity> {
 
     private static final ResourceLocation TEX =
-            new ResourceLocation("minecraft", "textures/block/white_wool.png");
+            new ResourceLocation("minecraft", "textures/block/white_concrete.png");
 
     private static final int FULL_BRIGHT = 0xF000F0;
 
@@ -40,16 +39,9 @@ public class FlagPanelRenderer
 
         if (te == null) return;
 
-        // --------------------------------------------------------
-        // HAUTEUR DU MÂT
-        // --------------------------------------------------------
-
         float mast = Math.max(0.5f, Math.min(5.0f, te.getMastHeight()));
 
-        // --------------------------------------------------------
-        // COULEUR LED de base
-        // --------------------------------------------------------
-
+        // Couleur LED selon l'état du drapeau
         int r = 255, g = 255, b = 255;
         boolean hasColor = true;
 
@@ -65,31 +57,18 @@ public class FlagPanelRenderer
                 break;
         }
 
-        // --------------------------------------------------------
-        // CLIGNOTEMENT → atténue la LED, ne cache PAS la structure
-        // --------------------------------------------------------
-
-        // LED allumée ou très sombre (structure toujours visible)
         int ledR, ledG, ledB;
         if (hasColor && te.isBlinkOn()) {
             ledR = r;
             ledG = g;
             ledB = b;
         } else {
-            // Éteint ou blink OFF → LED quasi noire
-            ledR = hasColor ? r / 8 : 0;
-            ledG = hasColor ? g / 8 : 0;
-            ledB = hasColor ? b / 8 : 0;
+            ledR = hasColor ? r / 7 : 12;
+            ledG = hasColor ? g / 7 : 12;
+            ledB = hasColor ? b / 7 : 12;
         }
 
-        // --------------------------------------------------------
-        // ORIENTATION
-        // --------------------------------------------------------
-
-        Direction facing =
-                te.getBlockState().getValue(
-                        com.creepergreg.mmcustomservermod.motogp.blocks.FlagPanelBlock.FACING
-                );
+        Direction facing = te.getBlockState().getValue(FlagPanelBlock.FACING);
 
         ms.pushPose();
 
@@ -103,104 +82,72 @@ public class FlagPanelRenderer
         }
 
         ms.translate(0.5D, 0.0D, 0.5D);
-        ms.mulPose(net.minecraft.util.math.vector.Vector3f.YP.rotationDegrees(rotation));
+        ms.mulPose(Vector3f.YP.rotationDegrees(rotation));
         ms.translate(-0.5D, 0.0D, -0.5D);
 
         IVertexBuilder vb = buffer.getBuffer(RenderType.entitySolid(TEX));
 
-        // --------------------------------------------------------
-        // MÂT — fin, centré (comme Image 2)
-        // --------------------------------------------------------
+        // 1. MÂT VERTICAL
+        drawBox(ms, vb, 0.44f, 0.0f, 0.44f, 0.56f, mast, 0.56f, 25, 25, 25, combinedOverlay);
 
-        drawBox(
-                ms, vb,
-                0.44f, 0.0f,  0.44f,
-                0.56f, mast,  0.56f,
-                18, 18, 18,
-                combinedOverlay
-        );
-
-        // --------------------------------------------------------
-        // BRAS EN L — part du sommet du mât vers le panneau
-        // --------------------------------------------------------
-
+        // 2. BRAS EN L DE FIXATION
         float armThick = 0.07f;
-        float armTop   = mast + armThick;   // dessus du bras
-        float armBot   = mast;              // dessous du bras = sommet du panneau
+        float armTop   = mast + armThick;
+        float armBot   = mast;
 
-        // Bras horizontal (mât → centre panneau)
-        drawBox(ms, vb,
-                0.44f,  armBot, 0.46f,
-                1.00f,  armTop, 0.54f,
-                90, 90, 90,
-                combinedOverlay);
+        drawBox(ms, vb, 0.44f, armBot, 0.46f, 1.00f, armTop, 0.54f, 85, 85, 85, combinedOverlay);
+        drawBox(ms, vb, 0.94f, armBot - 0.12f, 0.46f, 1.06f, armTop, 0.54f, 75, 75, 75, combinedOverlay);
 
-        // Petit crochet vertical au bout du bras (fixation panneau)
-        drawBox(ms, vb,
-                0.94f,  armBot - 0.12f, 0.46f,
-                1.06f,  armTop,         0.54f,
-                80, 80, 80,
-                combinedOverlay);
-
-        // --------------------------------------------------------
-        // PANNEAU — suspendu SOUS le bras
-        // --------------------------------------------------------
-
+        // 3. CAISSON NOIR DU PANNEAU
         float pw   = 0.80f;
         float ph   = 0.80f;
         float pd   = 0.14f;
 
-        float pMinX = 0.5f - pw / 2f + 0.5f;   // 0.60
-        float pMaxX = 0.5f + pw / 2f + 0.5f;   // 1.40
-        float pMaxY = armBot;                   // haut du panneau = dessous du bras
-        float pMinY = pMaxY - ph;               // panneau pend vers le bas
-        float pMinZ = 0.5f - pd / 2f;
-        float pMaxZ = 0.5f + pd / 2f;
+        float pMinX = 0.60f;
+        float pMaxX = 1.40f;
+        float pMaxY = armBot;
+        float pMinY = pMaxY - ph;
+        float pMinZ = 0.5f - pd / 2f; // 0.43
+        float pMaxZ = 0.5f + pd / 2f; // 0.57
 
-        // Cadre noir
-        drawBox(ms, vb,
-                pMinX, pMinY, pMinZ,
-                pMaxX, pMaxY, pMaxZ,
-                20, 20, 20,
-                combinedOverlay);
+        drawBox(ms, vb, pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, 18, 18, 18, combinedOverlay);
 
-        // --------------------------------------------------------
-        // SURFACE LED
-        // --------------------------------------------------------
-
-        float border  = 0.055f;
+        // 4. DALLE LED RECTO-VERSO (Décollée de 1.5mm, visible de face et de dos)
+        float border  = 0.06f;
         float ledMinX = pMinX + border;
         float ledMaxX = pMaxX - border;
         float ledMinY = pMinY + border;
         float ledMaxY = pMaxY - border;
-        float ledMinZ = pMinZ - 0.008f;
-        float ledMaxZ = pMinZ + 0.020f;
 
-        int ledRb = Math.min(255, ledR + 15);
-        int ledGb = Math.min(255, ledG + 15);
-        int ledBb = Math.min(255, ledB + 15);
+        float frontZ = pMinZ - 0.0015f;
+        float backZ  = pMaxZ + 0.0015f;
 
-        drawBox(ms, vb,
-                ledMinX, ledMinY, ledMinZ,
-                ledMaxX, ledMaxY, ledMaxZ,
-                ledRb, ledGb, ledBb,
-                combinedOverlay);
+        // Face avant (vers les pilotes qui arrivent)
+        drawDoubleSidedQuad(ms, vb, ledMinX, ledMinY, ledMaxX, ledMaxY, frontZ, ledR, ledG, ledB, combinedOverlay);
 
-        // Halo central
-        drawBox(ms, vb,
-                ledMinX + 0.04f, ledMinY + 0.04f, ledMinZ - 0.004f,
-                ledMaxX - 0.04f, ledMaxY - 0.04f, ledMaxZ,
-                Math.min(255, ledRb + 30),
-                Math.min(255, ledGb + 30),
-                Math.min(255, ledBb + 30),
-                combinedOverlay);
+        // Face arrière (pour le public / retour)
+        drawDoubleSidedQuad(ms, vb, ledMinX, ledMinY, ledMaxX, ledMaxY, backZ, ledR, ledG, ledB, combinedOverlay);
 
         ms.popPose();
     }
 
-    // ============================================================
-    // CUBE — 6 faces toujours dessinées
-    // ============================================================
+    private void drawDoubleSidedQuad(
+            MatrixStack ms, IVertexBuilder vb,
+            float minX, float minY, float maxX, float maxY, float z,
+            int r, int g, int b, int combinedOverlay) {
+
+        // Enroulement Sens 1 (Face)
+        vertex(ms, vb, minX, minY, z, 0f, 1f, 0f, 0f, -1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, maxX, minY, z, 1f, 1f, 0f, 0f, -1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, maxX, maxY, z, 1f, 0f, 0f, 0f, -1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, minX, maxY, z, 0f, 0f, 0f, 0f, -1f, r, g, b, combinedOverlay);
+
+        // Enroulement Sens 2 (Inverse - immunise contre le Backface Culling)
+        vertex(ms, vb, minX, maxY, z, 0f, 0f, 0f, 0f, 1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, maxX, maxY, z, 1f, 0f, 0f, 0f, 1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, maxX, minY, z, 1f, 1f, 0f, 0f, 1f, r, g, b, combinedOverlay);
+        vertex(ms, vb, minX, minY, z, 0f, 1f, 0f, 0f, 1f, r, g, b, combinedOverlay);
+    }
 
     private void drawBox(
             MatrixStack ms, IVertexBuilder vb,
@@ -240,10 +187,6 @@ public class FlagPanelRenderer
         vertex(ms, vb, maxX, maxY, maxZ, 1f, 0f,  0f,  1f,  0f, r, g, b, combinedOverlay);
         vertex(ms, vb, minX, maxY, maxZ, 0f, 0f,  0f,  1f,  0f, r, g, b, combinedOverlay);
     }
-
-    // ============================================================
-    // VERTEX
-    // ============================================================
 
     private void vertex(
             MatrixStack ms, IVertexBuilder vb,

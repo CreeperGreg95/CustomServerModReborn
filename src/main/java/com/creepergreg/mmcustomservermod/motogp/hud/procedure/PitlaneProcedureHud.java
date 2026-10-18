@@ -17,13 +17,21 @@ public class PitlaneProcedureHud implements IHudComponent {
     private RacePhase lastPhase = RacePhase.IDLE;
     private long phaseChangeTime = 0L;
 
+    /** Un RED FLAG interrompt aussi l'annonce d'ouverture de la pit lane. */
+    private static boolean isRedFlag() {
+        return ClientRaceData.activeFlag != null &&
+                ClientRaceData.activeFlag.toUpperCase(java.util.Locale.ROOT).contains("RED");
+    }
+
     @Override
     public boolean isVisible() {
-        if (!ClientRaceData.hudVisible) return false;
+        if (!ClientRaceData.hudVisible || isRedFlag()) return false;
         RacePhase p = ClientRaceData.phase;
+        // V24 : pendant le warm-up, seul le bandeau WARM UP LAP est affiche.
+        // Ne plus laisser PIT LANE IS CLOSED pendant tout le tour de chauffe.
+        if (p == RacePhase.WARMUP_LAP) return false;
         return p == RacePhase.SIGHTING_LAP
                 || p == RacePhase.WAITING_GRID
-                || p == RacePhase.WARMUP_LAP
                 || p == RacePhase.WAITING_SIGHTING
                 || ClientRaceData.restartCountdownSec != 0;
     }
@@ -44,9 +52,10 @@ public class PitlaneProcedureHud implements IHudComponent {
         int screenWidth  = mc.getWindow().getGuiScaledWidth();
         int screenHeight = mc.getWindow().getGuiScaledHeight();
 
-        // Dimensions compactes
-        int width  = 86;
-        int height = 28;
+        // Format un peu plus large pour "PIT LANE CLOSES IN", tout en restant
+        // compact sur les echelles GUI reduites.
+        int width  = Math.min(122, Math.max(86, screenWidth - 32));
+        int height = 30;
 
         int sec = (ClientRaceData.restartCountdownSec > 0) ? ClientRaceData.restartCountdownSec : Math.max(0, ClientRaceData.timeRemainingSec);
 
@@ -56,37 +65,37 @@ public class PitlaneProcedureHud implements IHudComponent {
         int contentColor;
 
         if (ClientRaceData.restartCountdownSec > 0) {
+            // Ancienne presentation de compte a rebours, conservee pour compatibilite.
             headerText   = "PIT LANE OPENS IN";
             redLightOn   = true;
             greenLightOn = false;
-            contentText  = String.format("0:%02d:%02d", (sec % 3600) / 60, sec % 60);
+            contentText  = formatCountdown(sec);
             contentColor = 0xFFFFFFFF;
         } else if (ClientRaceData.restartCountdownSec == -1) {
+            // Compatibilite avec l'ancienne fenetre de pit lane ouverte.
             headerText   = "PIT LANE IS";
             redLightOn   = false;
             greenLightOn = true;
             contentText  = "OPEN";
             contentColor = 0xFF00FF00;
-        } else if (phase == RacePhase.WAITING_GRID) {
-            headerText   = "WARM UP LAP IN";
-            redLightOn   = true;
-            greenLightOn = false;
-            contentText  = String.format("0:%02d:%02d", (sec % 3600) / 60, sec % 60);
-            contentColor = 0xFFFFFFFF;
-        } else if (phase == RacePhase.WAITING_SIGHTING && sec > 0) {
+        } else if (phase == RacePhase.WAITING_SIGHTING) {
             headerText   = "PIT LANE OPENS IN";
             redLightOn   = true;
             greenLightOn = false;
-            contentText  = String.format("0:%02d:%02d", (sec % 3600) / 60, sec % 60);
+            contentText  = formatCountdown(sec);
             contentColor = 0xFFFFFFFF;
-        } else if (phase == RacePhase.SIGHTING_LAP && elapsedMs < 3000L) {
-            headerText   = "PIT LANE IS";
+        } else if (phase == RacePhase.SIGHTING_LAP) {
+            // Toute la minute d'ouverture, et non seulement les 3 premieres secondes.
+            // Le temps provient du serveur via PacketSyncRaceState.
+            headerText   = "PIT LANE CLOSES IN";
             redLightOn   = false;
             greenLightOn = true;
-            contentText  = "OPEN";
-            contentColor = 0xFF00FF00;
+            contentText  = formatCountdown(sec);
+            contentColor = 0xFFFFFFFF;
         } else {
-            headerText   = "PROCEDURE";
+            // WAITING_GRID et WARMUP_LAP : la pit lane est fermee.
+            // Ne plus afficher "PROCEDURE CLOSED" (etat ambigu / premature).
+            headerText   = "PIT LANE IS";
             redLightOn   = true;
             greenLightOn = false;
             contentText  = "CLOSED";
@@ -115,7 +124,7 @@ public class PitlaneProcedureHud implements IHudComponent {
         StringTextComponent headerComp = new StringTextComponent(headerText);
         headerComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
         ms.pushPose();
-        float tScale = 0.58f;
+        float tScale = Math.min(0.68f, (width - 12.0f) / Math.max(1, font.width(headerComp)));
         ms.translate(baseX + 6, baseY + 3.5f, 0);
         ms.scale(tScale, tScale, 1f);
         font.draw(ms, headerComp, 0, 0, 0xFFFFFFFF);
@@ -140,12 +149,22 @@ public class PitlaneProcedureHud implements IHudComponent {
         StringTextComponent mainComp = new StringTextComponent(contentText);
         mainComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
         ms.pushPose();
-        float cScale = 1.38f;
-        ms.translate(contentX, baseY + 10.5f, 0);
+        float cScale = Math.min(1.38f,
+                (width - (contentX - baseX) - 5.0f) / Math.max(1, font.width(mainComp)));
+        ms.translate(contentX, baseY + 11.0f, 0);
         ms.scale(cScale, cScale, 1f);
         font.draw(ms, mainComp, 0, 0, contentColor);
         ms.popPose();
 
         ms.popPose();
+    }
+
+    private static String formatCountdown(int seconds) {
+        int value = Math.max(0, seconds);
+        if (value >= 3600) {
+            return String.format(java.util.Locale.ROOT, "%d:%02d:%02d",
+                    value / 3600, (value % 3600) / 60, value % 60);
+        }
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", value / 60, value % 60);
     }
 }

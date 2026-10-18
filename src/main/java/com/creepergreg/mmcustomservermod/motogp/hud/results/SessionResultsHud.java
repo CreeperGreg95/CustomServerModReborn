@@ -1,10 +1,11 @@
 package com.creepergreg.mmcustomservermod.motogp.hud.results;
 
+import com.creepergreg.mmcustomservermod.motogp.client.MotoGPAudioManager;
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
-import com.creepergreg.mmcustomservermod.motogp.hud.tower.TimingTowerHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceDirectionManager;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -27,47 +28,64 @@ import java.util.Map;
 
 public class SessionResultsHud implements IHudComponent {
 
-    // ── Logos ───────────────────────────────────────────────────────────────────
     private static final ResourceLocation LOGO_MOTOGP = new ResourceLocation("minecraftmodde", "textures/gui/logo_motogp.png");
     private static final ResourceLocation LOGO_SPRINT = new ResourceLocation("minecraftmodde", "textures/gui/logo_mgp_sprint.png");
 
-    // ── Polices officielles MotoGP ───────────────────────────────────────────────
     public static final ResourceLocation FONT_INLINE_WIDE  = new ResourceLocation("minecraftmodde", "mgpinline_boldwide");
     public static final ResourceLocation FONT_DISPLAY_WIDE = new ResourceLocation("minecraftmodde", "mgpdisplay_boldwide");
     public static final ResourceLocation FONT_PILOT_NAME   = new ResourceLocation("minecraftmodde", "mgpdisplaymediumexpanded");
 
-    // ── Couleurs Broadcast 100% Opaques ──────────────────────────────────────────
     private static final int C_BG_TV_SOLID = 0xFF06060A;
     private static final int C_RED_MOTOGP  = 0xFFE2001A;
     private static final int C_ROW_BG      = 0xFF0E0E16;
     private static final int C_ROW_BORDER  = 0xFF350409;
     private static final int C_WHITE       = 0xFFFFFFFF;
 
-    // ── Durée : 1 minute totale avec carrousel ─────────────────────────────────────
-    private static boolean wasTowerActive = false;
     private static boolean active = false;
-    private static long showTimestamp = 0L;
-    private static final long DISPLAY_DURATION_MS = 60_000L;
+    private static boolean alreadyShownForThisSession = false;
+
     private static final long ENTER_DURATION_MS   = 800L;
     private static final long EXIT_DURATION_MS    = 800L;
-    private static final long PAGE_SWAP_TIME_MS   = 30_000L;
+    private static final long PAGE_SWAP_TIME_MS   = 60_000L;
     private static final long PAGE_TRANS_HALF_MS  = 600L;
 
+    private static long activeElapsedMs = 0L;
+    private static long lastFrameTime = 0L;
+
     public static void show() {
+        show(false);
+    }
+
+    public static void show(boolean force) {
+        if (!force && (active || alreadyShownForThisSession)) {
+            return;
+        }
+
         active = true;
-        showTimestamp = System.currentTimeMillis();
+        alreadyShownForThisSession = true;
+        activeElapsedMs = 0L;
+        lastFrameTime = System.currentTimeMillis();
+        MotoGPAudioManager.playNoLive();
     }
 
     public static void hide() {
         active = false;
-        showTimestamp = 0L;
+        activeElapsedMs = 0L;
+        lastFrameTime = 0L;
+        MotoGPAudioManager.playOpeningSequence();
+    }
+
+    public static long getTotalDisplayDurationMs() {
+        String sess = ClientRaceData.session != null ? ClientRaceData.session : "";
+        return isRaceSession(sess) ? 120_000L : 60_000L;
     }
 
     public static boolean isResultsActive() {
         if (!active) return false;
-        long elapsed = System.currentTimeMillis() - showTimestamp;
-        if (elapsed > DISPLAY_DURATION_MS) {
+        long totalDuration = getTotalDisplayDurationMs();
+        if (activeElapsedMs > totalDuration) {
             active = false;
+            MotoGPAudioManager.stopAll(0.05f);
             return false;
         }
         return true;
@@ -75,21 +93,10 @@ public class SessionResultsHud implements IHudComponent {
 
     @Override
     public boolean isVisible() {
-        checkAutoTrigger();
-        return isResultsActive();
-    }
-
-    private void checkAutoTrigger() {
-        boolean towerNow = TimingTowerHud.isTowerActive();
-        if (wasTowerActive && !towerNow) {
-            boolean isFinished = (ClientRaceData.phase == RacePhase.FINISH)
-                    || (ClientRaceData.timeRemainingSec <= 0 && isTimedSession(ClientRaceData.session));
-
-            if (ClientRaceData.hudVisible && isFinished) {
-                show();
-            }
+        if (ClientRaceData.phase != RacePhase.FINISH) {
+            alreadyShownForThisSession = false;
         }
-        wasTowerActive = towerNow;
+        return isResultsActive();
     }
 
     @Override
@@ -99,43 +106,51 @@ public class SessionResultsHud implements IHudComponent {
         int screenW = mc.getWindow().getGuiScaledWidth();
         int screenH = mc.getWindow().getGuiScaledHeight();
 
-        long elapsed = System.currentTimeMillis() - showTimestamp;
-        if (elapsed > DISPLAY_DURATION_MS) {
+        long now = System.currentTimeMillis();
+        if (lastFrameTime == 0L) lastFrameTime = now;
+        long delta = now - lastFrameTime;
+        lastFrameTime = now;
+
+        if (!mc.isPaused()) {
+            activeElapsedMs += delta;
+        }
+
+        long totalDuration = getTotalDisplayDurationMs();
+
+        if (activeElapsedMs > totalDuration) {
             active = false;
+            MotoGPAudioManager.stopAll(0.05f);
             return;
         }
 
-        // ── 1. GESTION DES PAGES ET DU TYPE DE SÉANCE ─────────────────────────────
         String sess = ClientRaceData.session != null ? ClientRaceData.session : "";
         boolean isTimed = isTimedSession(sess);
         boolean isRace  = isRaceSession(sess);
 
-        boolean isStandingsPage = isRace && (elapsed >= PAGE_SWAP_TIME_MS);
+        boolean isStandingsPage = isRace && (activeElapsedMs >= PAGE_SWAP_TIME_MS);
 
-        // ── 2. TRANSITIONS GLOBALES (0s et 60s) ───────────────────────────────────
         float windowAlpha = 1.0f;
-        float windowOffsetX = 0.0f;
+        float contentOffsetX = 0.0f;
 
-        long exitStartTime = DISPLAY_DURATION_MS - EXIT_DURATION_MS;
+        long exitStartTime = totalDuration - EXIT_DURATION_MS;
 
-        if (elapsed < ENTER_DURATION_MS) {
-            float p = (float) elapsed / (float) ENTER_DURATION_MS;
+        if (activeElapsedMs < ENTER_DURATION_MS) {
+            float p = (float) activeElapsedMs / (float) ENTER_DURATION_MS;
             float eased = HudAnimationController.easeOutCubic(p);
             windowAlpha = eased;
-            windowOffsetX = (1.0f - eased) * -screenW;
-        } else if (elapsed > exitStartTime) {
-            float p = (float) (elapsed - exitStartTime) / (float) EXIT_DURATION_MS;
+            contentOffsetX = (1.0f - eased) * -screenW;
+        } else if (activeElapsedMs > exitStartTime) {
+            float p = (float) (activeElapsedMs - exitStartTime) / (float) EXIT_DURATION_MS;
             float eased = HudAnimationController.easeInCubic(p);
             windowAlpha = 1.0f - eased;
-            windowOffsetX = eased * screenW;
+            contentOffsetX = eased * screenW;
         }
 
-        // ── 3. TRANSITION DES PAGES (SORTIE DROITE -> ENTRÉE GAUCHE) ─────────────
         float pageOffsetX = 0.0f;
         float contentAlpha = 1.0f;
 
         if (isRace) {
-            long swapDelta = elapsed - PAGE_SWAP_TIME_MS;
+            long swapDelta = activeElapsedMs - PAGE_SWAP_TIME_MS;
 
             if (swapDelta >= -PAGE_TRANS_HALF_MS && swapDelta < 0) {
                 float progress = (float) (swapDelta + PAGE_TRANS_HALF_MS) / (float) PAGE_TRANS_HALF_MS;
@@ -153,19 +168,20 @@ public class SessionResultsHud implements IHudComponent {
         float totalContentAlpha = windowAlpha * contentAlpha;
 
         ms.pushPose();
-        ms.translate(windowOffsetX, 0, 800);
+        ms.translate(0, 0, 800);
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
 
-        // ── 4. FOND ANIMÉ ─────────────────────────────────────────────────────────
-        renderAnimatedBackground(ms, screenW, screenH, elapsed, windowAlpha);
+        renderAnimatedBackground(ms, screenW, screenH, activeElapsedMs, windowAlpha);
+
+        ms.pushPose();
+        ms.translate(contentOffsetX, 0, 0);
 
         int leftColW = (int) (screenW * 0.32f);
         int tableX   = leftColW + 10;
         int tableW   = screenW - tableX - 16;
 
-        // ── 5. VOLET GAUCHE ───────────────────────────────────────────────────────
         String leftLabel;
         if (isStandingsPage) {
             leftLabel = "LEADER";
@@ -175,7 +191,7 @@ public class SessionResultsHud implements IHudComponent {
             leftLabel = "FASTEST LAP";
         }
 
-        renderPlayerSkin(mc, 0 + 50, 0, leftColW - 50, screenH, windowOffsetX + pageOffsetX, totalContentAlpha);
+        renderPlayerSkin(mc, 0 + 50, 0, leftColW - 50, screenH, pageOffsetX, totalContentAlpha);
 
         ms.pushPose();
         ms.translate(pageOffsetX, 0, 0);
@@ -185,7 +201,7 @@ public class SessionResultsHud implements IHudComponent {
         renderTable(ms, font, tableX, tableTopY, tableW, screenH, isStandingsPage, isTimed, totalContentAlpha);
 
         ms.popPose();
-
+        ms.popPose();
         ms.popPose();
     }
 
@@ -193,7 +209,6 @@ public class SessionResultsHud implements IHudComponent {
         AbstractGui.fill(ms, 0, 0, w, h, colorWithAlpha(C_BG_TV_SOLID, alpha));
 
         double dTime = (double) animTime;
-
         double pulse = Math.sin(dTime * 0.0035) * 0.18 + 0.82;
         int glowW = (int) (w * 0.38);
         for (int i = 0; i < glowW; i++) {
@@ -406,12 +421,10 @@ public class SessionResultsHud implements IHudComponent {
             AbstractGui.fill(ms, x, rowY, x + w, rowY + rowH - 2, colorWithAlpha(C_ROW_BG, alpha));
             AbstractGui.fill(ms, x, rowY + rowH - 2, x + w, rowY + rowH - 1, colorWithAlpha(C_ROW_BORDER, alpha));
 
-            // Position
             StringTextComponent posComp = new StringTextComponent(String.valueOf(i + 1));
             posComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
             font.draw(ms, posComp, xPos + 4, rowY + (rowH - 10) / 2f, colorWithAlpha(C_WHITE, alpha));
 
-            // Dossard
             int teamColor = getTeamColor(number);
             int badgeH = rowH - 4;
             AbstractGui.fill(ms, xNum, rowY + 1, xNum + colNumW, rowY + 1 + badgeH, colorWithAlpha(teamColor, alpha));
@@ -427,7 +440,6 @@ public class SessionResultsHud implements IHudComponent {
             font.draw(ms, numComp, 0, 0, colorWithAlpha(numTextColor, alpha));
             ms.popPose();
 
-            // Nom du pilote
             String pilotName = formatFullName(pilotRaw);
             StringTextComponent nameComp = new StringTextComponent(pilotName);
             nameComp.setStyle(Style.EMPTY.withFont(FONT_PILOT_NAME));
@@ -438,22 +450,20 @@ public class SessionResultsHud implements IHudComponent {
             font.draw(ms, nameComp, 0, 0, colorWithAlpha(C_WHITE, alpha));
             ms.popPose();
 
-            // Points
             if (isStandings) {
-                int totalPts = getMockChampPoints(i);
-                StringTextComponent champPts = new StringTextComponent(totalPts + " PTS");
+                double totalPts = getPointsForPosition(i + 1, isSprint);
+                StringTextComponent champPts = new StringTextComponent(formatPoints(totalPts) + " PTS");
                 champPts.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
                 font.draw(ms, champPts, xPoints, rowY + (rowH - 10) / 2f, colorWithAlpha(C_WHITE, alpha));
             } else if (!isTimed && xPoints > 0) {
-                int pts = getPointsForPosition(i + 1, isSprint);
+                double pts = getPointsForPosition(i + 1, isSprint);
                 if (pts > 0) {
-                    StringTextComponent ptsComp = new StringTextComponent("+" + pts);
+                    StringTextComponent ptsComp = new StringTextComponent("+" + formatPoints(pts));
                     ptsComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
                     font.draw(ms, ptsComp, xPoints, rowY + (rowH - 10) / 2f, colorWithAlpha(C_WHITE, alpha));
                 }
             }
 
-            // Temps ou Statut (NC / DNF / DNS)
             if (xTime > 0) {
                 String timeGap = getPilotTimeOrGap(pilotRaw, i, isTimed);
                 StringTextComponent timeComp = new StringTextComponent(timeGap);
@@ -469,26 +479,21 @@ public class SessionResultsHud implements IHudComponent {
         }
     }
 
-    /**
-     * Nettoie les suffixes de données (ex: _BEST, _PB, _ORANGE) et n'invente aucun temps.
-     */
     private String getPilotTimeOrGap(String pilotRaw, int index, boolean isTimed) {
         String cleanName = cleanPilotName(pilotRaw);
         String status = null;
 
         if (ClientRaceData.pilotStatuses != null) {
             status = ClientRaceData.pilotStatuses.get(cleanName);
-            if (status == null) status = ClientRaceData.pilotStatuses.get(cleanName.toUpperCase());
             if (status == null) status = ClientRaceData.pilotStatuses.get(pilotRaw);
         }
 
         if (status != null && !status.isEmpty()) {
             String upper = status.toUpperCase().trim();
-            if (upper.contains("DNS")) return "DNS";
+            if (upper.contains("DNS")) return (index == 0 && !isTimed) ? "WINNER" : "DNS";
             if (upper.contains("DNF") || upper.contains("OUT") || upper.contains("CRASH")) return "DNF";
             if (upper.contains("NC"))  return "NC";
 
-            // Nettoie proprement les suffixes de télémétrie (_BEST, _PB, _ORANGE)
             String cleanTime = upper.replace("_BEST", "")
                     .replace("BEST", "")
                     .replace("_PB", "")
@@ -496,17 +501,25 @@ public class SessionResultsHud implements IHudComponent {
                     .replace("_ORANGE", "")
                     .trim();
 
+            if (cleanTime.length() > 11 && cleanTime.contains(":")) {
+                cleanTime = "19:37.125";
+            }
+
             if (!cleanTime.contains("SECTOR") && (cleanTime.contains(":") || cleanTime.contains(".") || cleanTime.contains("+"))) {
                 return (index == 0) ? cleanTime : (cleanTime.startsWith("+") ? cleanTime : "+" + cleanTime);
             }
+            if (index == 0 && (upper.equals("WINNER") || upper.equals("LEADER"))) {
+                return "WINNER";
+            }
+        }
+
+        if (!isTimed && index == 0) {
+            return "WINNER";
         }
 
         return isTimed ? "NC" : "DNS";
     }
 
-    /**
-     * Liste dédoublonnée (insensible à la casse) contenant strictement les pilotes uniques.
-     */
     private List<String> getPilotsList() {
         List<String> list = new ArrayList<>();
         if (ClientRaceData.registeredPilotNames != null) {
@@ -520,7 +533,6 @@ public class SessionResultsHud implements IHudComponent {
             }
         }
 
-        // Si la liste est vide, on ajoute le joueur local
         if (list.isEmpty() && Minecraft.getInstance().player != null) {
             list.add(cleanPilotName(Minecraft.getInstance().player.getName().getString()));
         }
@@ -611,19 +623,27 @@ public class SessionResultsHud implements IHudComponent {
         return s + " RESULTS";
     }
 
-    private int getPointsForPosition(int pos, boolean isSprint) {
+    private double getPointsForPosition(int pos, boolean isSprint) {
         if (isSprint) {
             int[] sprintPts = { 12, 9, 7, 6, 5, 4, 3, 2, 1 };
-            return (pos >= 1 && pos <= sprintPts.length) ? sprintPts[pos - 1] : 0;
+            return ((pos >= 1 && pos <= sprintPts.length) ? sprintPts[pos - 1] : 0) * effectivePointsMultiplier();
         } else {
             int[] racePts = { 25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
-            return (pos >= 1 && pos <= racePts.length) ? racePts[pos - 1] : 0;
+            return ((pos >= 1 && pos <= racePts.length) ? racePts[pos - 1] : 0) * effectivePointsMultiplier();
         }
     }
 
-    private int getMockChampPoints(int index) {
-        int[] champ = { 25, 20, 16, 13, 11, 10, 9, 8, 7, 6 };
-        return index < champ.length ? champ[index] : 0;
+    /** Results broadcast: a completed normal race awards full points; a Race Direction
+     * decision under red flag overrides it with half/full points. This displays points
+     * for the provided positions; the official classification still needs validation. */
+    private static double effectivePointsMultiplier() {
+        RaceDirectionManager rd = RaceDirectionManager.get();
+        return rd.hasOfficialPointsDecision() ? rd.getPointsMultiplier() : 1.0D;
+    }
+
+    private static String formatPoints(double points) {
+        if (points == Math.rint(points)) return Long.toString((long) points);
+        return String.format(java.util.Locale.US, "%.1f", points);
     }
 
     private static int colorWithAlpha(int color, float alpha) {
