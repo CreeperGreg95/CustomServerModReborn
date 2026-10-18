@@ -1,6 +1,6 @@
 package com.creepergreg.mmcustomservermod.motogp.blocks;
 
-import com.creepergreg.mmcustomservermod.motogp.client.TrackLightItemRenderer;
+import com.creepergreg.mmcustomservermod.motogp.client.TrackLightItemClientProperties;
 import com.creepergreg.mmcustomservermod.motogp.gui.FlagPanelContainer;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.SectorGateTileEntity;
@@ -13,6 +13,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntityType;
 import net.minecraftforge.common.extensions.IForgeContainerType;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.RegistryObject;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -51,9 +52,7 @@ public class MotoGPBlocks {
                     .lightLevel(state -> 15)));
 
     public static final RegistryObject<Item> TRACK_LIGHT_ITEM = ITEMS.register("track_light",
-            () -> new BlockItem(TRACK_LIGHT.get(), new Item.Properties()
-                    .tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)
-                    .setISTER(TrackLightItemRenderer.PROVIDER)));
+            () -> new BlockItem(TRACK_LIGHT.get(), createTrackLightItemProperties()));
 
     public static final RegistryObject<TileEntityType<TrackLightTileEntity>> TRACK_LIGHT_TILE = TILE_ENTITIES.register("track_light_tile",
             () -> TileEntityType.Builder.of(TrackLightTileEntity::new, TRACK_LIGHT.get()).build(null));
@@ -76,4 +75,10 @@ public class MotoGPBlocks {
     public static final RegistryObject<ContainerType<FlagPanelContainer>> FLAG_PANEL_CONTAINER =
             CONTAINERS.register("flag_panel_container",
                     () -> IForgeContainerType.create(FlagPanelContainer::new));
+    /** Le fournisseur du renderer ne doit pas etre charge sur serveur dedie. */
+    private static Item.Properties createTrackLightItemProperties() {
+        return DistExecutor.unsafeRunForDist(
+                () -> () -> TrackLightItemClientProperties.create(),
+                () -> () -> new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS));
+    }
 }

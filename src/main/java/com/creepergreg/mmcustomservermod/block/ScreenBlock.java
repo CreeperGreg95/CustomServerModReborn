@@ -1,12 +1,13 @@
 package com.creepergreg.mmcustomservermod.block;
 
-import com.creepergreg.mmcustomservermod.client.gui.ScreenConfigScreen;
+import com.creepergreg.mmcustomservermod.client.gui.ScreenClientAccess;
 import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalBlock;
-import net.minecraft.client.Minecraft;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.fluid.FluidState;
@@ -115,7 +116,8 @@ public class ScreenBlock extends HorizontalBlock {
             }
 
             if (world.isClientSide) {
-                Minecraft.getInstance().setScreen(new ScreenConfigScreen(screen));
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                        () -> () -> ScreenClientAccess.open(screen));
             }
             return ActionResultType.sidedSuccess(world.isClientSide);
         }
