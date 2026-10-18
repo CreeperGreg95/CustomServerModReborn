@@ -12,18 +12,38 @@ public class PenaltyManager {
     private static final Map<UUID, Integer> lapsSinceLLPReceived = new HashMap<>();
     private static final Map<UUID, Double> postRaceTimePenalties = new HashMap<>(); // Pénalité en secondes (+3s par LLP non fait)
 
+    private static int riderNumber(ServerPlayerEntity player) {
+        String name = player.getName().getString();
+        for (Map.Entry<String, Integer> entry : GPManager.getAllCustomPilotNumbers().entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(name)) return entry.getValue();
+        }
+        // Define the number with /gp number <player> <num> for accurate broadcasts.
+        return 0;
+    }
+
+    /** Award a detected or admin-confirmed jump start: two LLPs. */
+    public static void applyJumpStart(ServerPlayerEntity player) {
+        UUID id = player.getUUID();
+        pendingLLP.merge(id, 2, Integer::sum);
+        lapsSinceLLPReceived.put(id, 0);
+        RaceDirectionAnnouncements.jumpStart(riderNumber(player), player.getName().getString());
+        player.sendMessage(new StringTextComponent("§c§l[MotoGP] JUMP START - DOUBLE LONG LAP PENALTY (3 tours)"), id);
+    }
+
     public static void addWarning(ServerPlayerEntity player) {
         UUID id = player.getUUID();
         int w = warnings.merge(id, 1, Integer::sum);
+
+        RaceDirectionAnnouncements.warning(riderNumber(player), player.getName().getString(), w);
 
         if (w >= 5) {
             warnings.put(id, 0);
             addLLP(player);
             player.sendMessage(new StringTextComponent("§c§l[PÉNALITÉ] 5/5 Track Limits atteints ! ➔ 1 LONG LAP PENALTY (À faire sous 3 tours)"), id);
-            // TODO: Envoyer un paquet S2C pour afficher l'alerte graphique TV Dorna
+            // The 5/5 warning and LLP are broadcast in sequence.
         } else {
             player.sendMessage(new StringTextComponent("§e[Track Limits] Avertissement " + w + "/5"), id);
-            // TODO: Envoyer un paquet S2C pour afficher le bandeau warning discret
+            // Warning broadcast already queued.
         }
     }
 
@@ -31,6 +51,7 @@ public class PenaltyManager {
         UUID id = player.getUUID();
         pendingLLP.merge(id, 1, Integer::sum);
         lapsSinceLLPReceived.put(id, 0);
+        RaceDirectionAnnouncements.longLapAssigned(riderNumber(player), player.getName().getString(), 1);
     }
 
     public static void validateLLP(ServerPlayerEntity player) {
@@ -71,6 +92,7 @@ public class PenaltyManager {
                 lapsSinceLLPReceived.remove(id);
                 double addedTime = count * 3.0;
                 postRaceTimePenalties.merge(id, addedTime, Double::sum);
+                RaceDirectionAnnouncements.longLapNotServed(riderNumber(player), player.getName().getString(), count);
 
                 player.sendMessage(new StringTextComponent("§4§l[PÉNALITÉ EXPIRÉE] Long Lap non effectué sous 3 tours ! Pénalité de +" + addedTime + "s ajoutée au temps de course."), id);
             }

@@ -8,13 +8,15 @@ import net.minecraft.util.text.Style;
 import net.minecraft.util.text.event.ClickEvent;
 import net.minecraft.util.text.event.HoverEvent;
 import net.minecraft.world.server.ServerWorld;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.fml.server.ServerLifecycleHooks;
 
 import java.util.*;
 
 public class GPManager {
     private static final Set<UUID> registeredPilots = new HashSet<>();
     private static final List<ServerPlayerEntity> activePilotsList = new ArrayList<>();
+    private static final List<String> simulatedRivalPilots = new ArrayList<>();
     private static final List<String> createdGPs = new ArrayList<>();
 
     private static final Map<String, Integer> customPilotNumbers = new HashMap<>();
@@ -58,7 +60,14 @@ public class GPManager {
     public static void setHashtagSilent(String tag)  { currentHashtag = tag; }
     public static void setHudVisibleSilent(boolean v){ hudVisible = v; }
 
+    /** Ne jamais modifier les singletons avant le chargement NBT du monde. */
+    private static void loadBeforeConfiguration() {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server != null) GPData.get(server.overworld());
+    }
+
     public static void setCategory(String category) {
+        loadBeforeConfiguration();
         currentCategory = category;
         SectorManager.resetAllTimings();
         RaceStateManager.INSTANCE.reset();
@@ -66,6 +75,7 @@ public class GPManager {
     }
 
     public static void setSession(String session) {
+        loadBeforeConfiguration();
         if (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) {
             currentSession = "";
         } else {
@@ -77,12 +87,19 @@ public class GPManager {
     }
 
     public static void setHashtag(String hashtag) {
+        loadBeforeConfiguration();
         if (!hashtag.startsWith("#")) hashtag = "#" + hashtag;
+        boolean changed = !hashtag.equalsIgnoreCase(currentHashtag);
         currentHashtag = hashtag;
+        if (changed) {
+            // Changer de circuit configure une autre course, pas le meme resultat FINISHED.
+            RaceStateManager.INSTANCE.reset();
+        }
         syncToAllClients();
     }
 
     public static void setAll(String category, String session, String hashtag) {
+        loadBeforeConfiguration();
         if (category != null && !category.isEmpty()) currentCategory = category;
         if (session != null) currentSession = (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) ? "" : session.toUpperCase();
         if (hashtag != null && !hashtag.isEmpty()) currentHashtag = hashtag.startsWith("#") ? hashtag : "#" + hashtag;
@@ -93,6 +110,7 @@ public class GPManager {
     }
 
     public static void selectGP(String gpName, ServerWorld world) {
+        loadBeforeConfiguration();
         if (!gpName.startsWith("#")) gpName = "#" + gpName;
         currentHashtag = gpName;
         SectorManager.resetAllTimings();
@@ -131,6 +149,21 @@ public class GPManager {
             GPData.markDirty(world);
         }
         return true;
+    }
+
+    /**
+     * The session HUD is a server-side broadcast state, not a client-only command.
+     * Called when a real race starts or resumes; the next race packet carries it
+     * to everyone, including players already connected.
+     * /gp hide during an ongoing race is still respected until the next start.
+     */
+    public static void enableHudForRace(ServerWorld world) {
+        if (hudVisible) return;
+        hudVisible = true;
+        // V24 : auto-affichage silencieux de la course/restart.
+        // hudAnimationId est reserve aux commandes MANUELLES /gp show et /gp hide.
+        // Le HUD client detecte le changement de visibilite meme sans cet increment.
+        if (world != null) GPData.markDirty(world);
     }
 
     public static void hideHud(ServerWorld world) {
@@ -206,6 +239,18 @@ public class GPManager {
             String badge = SectorManager.getPilotBadge(p.getUUID());
             names.add((pos++) + "  " + p.getName().getString().toUpperCase() + "|" + badge);
         }
+
+        // Ajoute les rivaux de simulation si présents (sans doublon de nom)
+        for (String rival : simulatedRivalPilots) {
+            boolean alreadyIn = names.stream().anyMatch(n -> {
+                String clean = n.replaceAll("^[0-9]+\\s+", "").split("\\|")[0].trim();
+                return clean.equalsIgnoreCase(rival);
+            });
+            if (!alreadyIn) {
+                names.add((pos++) + "  " + rival.toUpperCase() + "|");
+            }
+        }
+
         return names.isEmpty() ? Collections.singletonList("NO PILOTS REGISTERED") : names;
     }
 
@@ -219,6 +264,20 @@ public class GPManager {
         }
     }
 
+    // ── GESTION DES PILOTES SIMULÉS (POUR TESTS SOLO) ────────────────────────
+    public static void registerPilotNameSilent(String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        String clean = name.replaceAll("^[0-9]+\\s+", "").split("\\|")[0].trim();
+        boolean exists = simulatedRivalPilots.stream().anyMatch(s -> s.equalsIgnoreCase(clean));
+        if (!exists) {
+            simulatedRivalPilots.add(clean);
+        }
+    }
+
+    public static void clearSimulatedPilotNames() {
+        simulatedRivalPilots.clear();
+    }
+
     public static void registerAllOnlinePlayers(net.minecraft.server.MinecraftServer server) {
         if (server == null) return;
         for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
@@ -227,24 +286,15 @@ public class GPManager {
         syncToAllClients();
     }
 
-    // ── COMMANDE /gp flag {circuit} {state} ──────────────────────────────────
     public static void setCircuitFlagCommand(net.minecraft.world.World world, String circuitId, String stateName) {
         try {
             com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState state =
                     com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState.valueOf(stateName.toUpperCase());
 
             CircuitFlagManager.setCircuitFlag(world, circuitId, state);
-            syncToAllClients(); // Met immédiatement à jour le bandeau HUD sur tous les clients
+            syncToAllClients();
         } catch (IllegalArgumentException ignored) {}
     }
-
-    //@SubscribeEvent
-    //public static void onPlayerLoggedIn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
-    //    if (event.getPlayer() instanceof ServerPlayerEntity) {
-    //        ServerPlayerEntity player = (ServerPlayerEntity) event.getPlayer();
-    //        RaceStateManager.INSTANCE.syncToPlayer(player);
-    //    }
-    //}
 
     public static void setCustomPilotNumberSilent(String playerName, int number) {
         if (playerName != null) {

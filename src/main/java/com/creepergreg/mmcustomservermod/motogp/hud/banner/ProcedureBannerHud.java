@@ -20,7 +20,10 @@ public class ProcedureBannerHud implements IHudComponent {
 
     @Override
     public boolean isVisible() {
-        return ClientRaceData.hudVisible &&
+        // Ne pas maintenir une annonce de pre-depart pendant un RED FLAG.
+        boolean redFlag = ClientRaceData.activeFlag != null &&
+                ClientRaceData.activeFlag.toUpperCase(java.util.Locale.ROOT).contains("RED");
+        return ClientRaceData.hudVisible && !redFlag &&
                 (ClientRaceData.phase == RacePhase.SIGHTING_LAP || ClientRaceData.phase == RacePhase.WARMUP_LAP);
     }
 

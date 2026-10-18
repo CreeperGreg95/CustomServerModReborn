@@ -1,0 +1,21 @@
+
+{
+  "type": "lazierae2:aggregator",
+  "process_time": 600,
+  "energy_cost": 100,
+  "output": {
+    "item": "fluxnetworks:flux_dust",
+    "count": 1
+  },
+  "input": [
+    {
+      "item": "minecraft:redstone"
+    },
+    {
+      "item": "lazierae2:speculative_processor"
+    },
+    {
+      "item": "minecraft:obsidian"
+    }
+  ]
+}

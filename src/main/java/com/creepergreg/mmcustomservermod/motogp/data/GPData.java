@@ -1,8 +1,11 @@
 package com.creepergreg.mmcustomservermod.motogp.data;
 
 import com.creepergreg.mmcustomservermod.motogp.logic.GPManager;
+import com.creepergreg.mmcustomservermod.motogp.logic.CircuitFlagManager;
+import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.logic.RaceStateManager;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceDirectionManager;
 import com.creepergreg.mmcustomservermod.motogp.logic.SectorManager;
 import net.minecraft.nbt.CompoundNBT;
 import net.minecraft.nbt.ListNBT;
@@ -54,6 +57,27 @@ public class GPData extends WorldSavedData {
             SectorManager.restoreTotalBestTimes(bests);
         }
 
+        // Etat persistant des drapeaux, indexe par circuit (pas par joueur/client).
+        // Les anciennes sauvegardes sans cette cle repartent avec OFF.
+        Map<String, FlagPanelTileEntity.FlagState> savedFlags = new HashMap<>();
+        if (tag.contains("CircuitFlags", 10)) {
+            CompoundNBT flagsTag = tag.getCompound("CircuitFlags");
+            for (String circuit : flagsTag.getAllKeys()) {
+                try {
+                    savedFlags.put(CircuitFlagManager.normalizeCircuitId(circuit),
+                            FlagPanelTileEntity.FlagState.valueOf(flagsTag.getString(circuit)));
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore une valeur inconnue provenant d'une ancienne version.
+                }
+            }
+        }
+        CircuitFlagManager.restoreAllFlags(savedFlags);
+        RaceDirectionManager.get().load(tag.getCompound("RaceDirection"));
+        // V19: reglages des prochaines courses, independants de la distance live.
+        RaceStateManager.INSTANCE.restoreLapsConfiguration(
+                tag.contains("ConfiguredRaceLaps", 3) ? tag.getInt("ConfiguredRaceLaps") : 20,
+                tag.contains("ConfiguredSprintLaps", 3) ? tag.getInt("ConfiguredSprintLaps") : 20);
+
         if (tag.contains("Phase")) {
             try {
                 RacePhase phase = RacePhase.valueOf(tag.getString("Phase"));
@@ -72,6 +96,18 @@ public class GPData extends WorldSavedData {
                 }
 
                 RaceStateManager.INSTANCE.restoreFullState(phase, totalLaps, remLaps, timeRem, duration, paused, lapsMap);
+                RaceStateManager.INSTANCE.restoreSupplementalState(
+                        tag.contains("WaitingSightingSec", 3) ? tag.getInt("WaitingSightingSec") : 60,
+                        tag.contains("AdminLapOffset", 3) ? tag.getInt("AdminLapOffset") : 0);
+                // Cohesion persistante des deux gestionnaires (retrocompatibilite V20).
+                UUID loadedRaceId = null;
+                if (tag.contains("ActiveRaceId", 8)) {
+                    try { loadedRaceId = UUID.fromString(tag.getString("ActiveRaceId")); }
+                    catch (IllegalArgumentException ignored) { }
+                }
+                RaceStateManager.INSTANCE.restoreActiveRaceId(loadedRaceId);
+                RaceDirectionManager.get().reconcileMissingDistance(RaceStateManager.INSTANCE);
+                if (RaceDirectionManager.get().reconcileLoadedRace(RaceStateManager.INSTANCE)) setDirty();
             } catch (IllegalArgumentException ignored) {}
         }
     }
@@ -102,12 +138,30 @@ public class GPData extends WorldSavedData {
         }
         tag.put("PilotBests", bestTag);
 
+        CompoundNBT flagsTag = new CompoundNBT();
+        for (Map.Entry<String, FlagPanelTileEntity.FlagState> entry : CircuitFlagManager.getAllFlags().entrySet()) {
+            if (entry.getValue() != null) {
+                flagsTag.putString(entry.getKey(), entry.getValue().name());
+            }
+        }
+        tag.put("CircuitFlags", flagsTag);
+        tag.put("RaceDirection", RaceDirectionManager.get().save());
+        if (RaceStateManager.INSTANCE.getActiveRaceId() != null) {
+            tag.putString("ActiveRaceId", RaceStateManager.INSTANCE.getActiveRaceId().toString());
+        } else {
+            tag.remove("ActiveRaceId");
+        }
+        tag.putInt("ConfiguredRaceLaps", RaceStateManager.INSTANCE.getConfiguredRaceLaps());
+        tag.putInt("ConfiguredSprintLaps", RaceStateManager.INSTANCE.getConfiguredSprintLaps());
+
         tag.putString("Phase", RaceStateManager.INSTANCE.getCurrentPhase().name());
         tag.putInt("TotalLaps", RaceStateManager.INSTANCE.getTotalLaps());
         tag.putInt("LapsRemaining", RaceStateManager.INSTANCE.getLapsRemaining());
         tag.putInt("TimeRemaining", RaceStateManager.INSTANCE.getPhaseTimeRemaining());
         tag.putInt("SessionDuration", RaceStateManager.INSTANCE.getSessionDurationSec());
         tag.putBoolean("IsPaused", RaceStateManager.INSTANCE.isPaused());
+        tag.putInt("WaitingSightingSec", RaceStateManager.INSTANCE.getWaitingSightingSec());
+        tag.putInt("AdminLapOffset", RaceStateManager.INSTANCE.getAdminLapOffset());
 
         CompoundNBT lapsTag = new CompoundNBT();
         for (Map.Entry<UUID, Integer> e : RaceStateManager.INSTANCE.getLapsCompletedMap().entrySet()) {

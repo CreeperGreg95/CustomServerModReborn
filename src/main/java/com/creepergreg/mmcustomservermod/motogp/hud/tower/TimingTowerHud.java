@@ -42,7 +42,8 @@ public class TimingTowerHud implements IHudComponent {
 
     private static final int C_BADGE_RED_BG    = 0xFFE2001A;
     private static final int C_BADGE_ORANGE_BG = 0xFFFF6600;
-    private static final int C_BADGE_WHITE_BG  = 0xCC222234;
+    // Fond 100% opaque pour éliminer toute superposition ou texte baveux
+    private static final int C_BADGE_OPAQUE_BG = 0xFF141422;
 
     private static final int TOWER_X           = 18;
     private static final int TOWER_Y           = 16;
@@ -61,8 +62,15 @@ public class TimingTowerHud implements IHudComponent {
     private static long    finishTimestamp    = 0L;
     private static long    towerShowTimestamp = 0L;
     private static long    manualWideTimestamp = 0L;
+    // Fallback broadcast activation. A packet may arrive while the badge is not
+    // rendering (world load/reconnect/graphics disabled); in that case the old
+    // badge-driven showTower() event never happens.
+    private static RacePhase lastObservedPhase = null;
+    private static long automaticTowerAtMs = Long.MAX_VALUE;
+    private static boolean manuallyHidden = false;
 
     public static void showTower(long durationMs) {
+        manuallyHidden = false;
         towerVisible = true;
         isExpanding = true;
         expandStartTime = System.currentTimeMillis();
@@ -71,6 +79,7 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     public static void hideTower() {
+        manuallyHidden = true;
         towerVisible = false;
         isExpanding = false;
         finishTimestamp = 0L;
@@ -81,38 +90,61 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     public static boolean isTowerActive() {
+        long now = System.currentTimeMillis();
+        RacePhase phase = ClientRaceData.phase;
+        if (phase == null) phase = RacePhase.IDLE;
+
+        // Observe all phase changes, including those while the broadcast HUD
+        // was hidden. This does NOT depend on SessionBadgeHud rendering.
+        if (phase != lastObservedPhase) {
+            RacePhase previousPhase = lastObservedPhase;
+            lastObservedPhase = phase;
+            if (phase == RacePhase.RACE) {
+                // Keep the 14s TV sequence only for a start actually observed
+                // from START_SEQUENCE. When joining an ongoing RACE, show it now.
+                automaticTowerAtMs = previousPhase == RacePhase.START_SEQUENCE
+                        ? now + 14_000L : now;
+                towerVisible = false;
+                manuallyHidden = false;
+                finishTimestamp = 0L;
+            } else if (phase == RacePhase.FINISH) {
+                // A client joining during FINISH must still see the tower.
+                if (previousPhase != RacePhase.RACE) automaticTowerAtMs = now;
+                manuallyHidden = false;
+            } else {
+                // On any pre-start, restart, or IDLE phase, hide rider list
+                // and lap counter even if it was visible in the previous race.
+                automaticTowerAtMs = Long.MAX_VALUE;
+                towerVisible = false;
+                manuallyHidden = false;
+                finishTimestamp = 0L;
+            }
+        }
+
         if (!ClientRaceData.hudVisible) return false;
-
         String sess = ClientRaceData.session;
-        if (sess == null || sess.isEmpty() || sess.equalsIgnoreCase("none")) {
-            return false;
-        }
-
-        if (ClientRaceData.phase == RacePhase.IDLE) {
-            return false;
-        }
+        if (sess == null || sess.isEmpty() || sess.equalsIgnoreCase("none")) return false;
+        if (phase != RacePhase.RACE && phase != RacePhase.FINISH) return false;
 
         boolean isTimed = SessionBadgeHud.isTimedSession(sess);
         int sec = Math.max(0, ClientRaceData.timeRemainingSec);
-        boolean isFinished = (ClientRaceData.phase == RacePhase.FINISH) || (isTimed && sec <= 0);
-
-        long now = System.currentTimeMillis();
+        boolean isFinished = (phase == RacePhase.FINISH) || (isTimed && sec <= 0);
         if (isFinished) {
             if (finishTimestamp == 0L) finishTimestamp = now;
-            if (now - finishTimestamp >= 120_000L) {
-                return false;
-            }
+            if (now - finishTimestamp >= 120_000L) return false;
         } else {
             finishTimestamp = 0L;
         }
 
-        boolean isPreSession = isTimed && (ClientRaceData.phase != RacePhase.RACE
-                && ClientRaceData.phase != RacePhase.FINISH
-                && sec > 0);
+        if (manuallyHidden) return false;
+        boolean autoReady = !isTimed && now >= automaticTowerAtMs;
+        // For qualifications/practice keep the old timed-session behavior.
+        return towerVisible || isTimed || autoReady;
+    }
 
-        if (isPreSession) return false;
-
-        return towerVisible || isTimed;
+    private static boolean isRedFlagDisplay() {
+        return ClientRaceData.activeFlag != null &&
+                ClientRaceData.activeFlag.toUpperCase(java.util.Locale.ROOT).contains("RED");
     }
 
     public static boolean isFullyHidden() {
@@ -133,7 +165,14 @@ public class TimingTowerHud implements IHudComponent {
         if (ClientRaceData.registeredPilotNames != null) {
             for (String p : ClientRaceData.registeredPilotNames) {
                 if (!p.equalsIgnoreCase("NO PILOTS REGISTERED") && !p.trim().isEmpty()) {
-                    pilots.add(p);
+                    String clean = p.replaceAll("^[0-9]+\\s+", "").split("\\|")[0].trim();
+                    boolean exists = pilots.stream().anyMatch(existing -> {
+                        String exClean = existing.replaceAll("^[0-9]+\\s+", "").split("\\|")[0].trim();
+                        return exClean.equalsIgnoreCase(clean);
+                    });
+                    if (!exists) {
+                        pilots.add(p);
+                    }
                 }
             }
         }
@@ -162,7 +201,11 @@ public class TimingTowerHud implements IHudComponent {
         long finishElapsed = (finishTimestamp > 0) ? (now - finishTimestamp) : 0L;
         boolean foldTimer = isFinished && finishElapsed >= 60_000L;
 
-        int activeTimerSectionH = foldTimer ? 0 : TIMER_SECTION_H;
+        // During pre-race / restart preparation, show rider roster but NEVER show a lap count.
+        // Under RED FLAG, keep the interrupted lap count visible in red.
+        boolean showRaceLapCounter = isTimed || isRedFlagDisplay() ||
+                ClientRaceData.phase == RacePhase.RACE || ClientRaceData.phase == RacePhase.FINISH;
+        int activeTimerSectionH = (foldTimer || !showRaceLapCounter) ? 0 : TIMER_SECTION_H;
         int upperSectionH = HEADER_TOP_H + activeTimerSectionH;
         int fullContentH = upperSectionH + rowsHeight + FOOTER_H;
         int currentH = fullContentH;
@@ -209,7 +252,6 @@ public class TimingTowerHud implements IHudComponent {
             font.draw(ms, sessionComp, baseX + PAD_LEFT, baseY + 20, 0xFFB0B0B0);
         }
 
-        // ── DÉTECTION DES DRAPEAUX POUR COULEUR DE LA BARRE ─────────────────
         boolean isRedFlag = ClientRaceData.activeFlag != null && ClientRaceData.activeFlag.toUpperCase().contains("RED");
         boolean isYellowFlag = ClientRaceData.activeFlag != null && ClientRaceData.activeFlag.toUpperCase().contains("YELLOW");
 
@@ -223,16 +265,15 @@ public class TimingTowerHud implements IHudComponent {
         int elapsedSec = totalDuration - sec;
         boolean isGreenFlash = isTimed && !isFinished && (elapsedSec < 5);
 
-        // Couleur dynamique : Rouge sous Red flag, Jaune sous Yellow flag, Orange standard
         int barFillColor;
         if (isRedFlag) {
-            barFillColor = 0xFFFF1111; // ROUGE VIF
+            barFillColor = 0xFFFF1111;
         } else if (isYellowFlag) {
-            barFillColor = 0xFFFFDF00; // JAUNE VIF
+            barFillColor = 0xFFFFDF00;
         } else if (isGreenFlash) {
             barFillColor = 0xFF00FF00;
         } else {
-            barFillColor = 0xFFFF3C00; // Orange standard
+            barFillColor = 0xFFFF3C00;
         }
 
         if (isFinished) {
@@ -261,7 +302,7 @@ public class TimingTowerHud implements IHudComponent {
         }
 
         // Section centrale
-        if (!foldTimer) {
+        if (!foldTimer && showRaceLapCounter) {
             if (isTimed) {
                 String timerText = (sec >= 3600) ? String.format("%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60) : String.format("%02d:%02d", sec / 60, sec % 60);
                 StringTextComponent timerComp = new StringTextComponent(timerText);
@@ -277,7 +318,7 @@ public class TimingTowerHud implements IHudComponent {
 
                 int timerRGB;
                 if (isRedFlag) {
-                    timerRGB = 0xFF1111; // Grand chrono rouge sous Red Flag
+                    timerRGB = 0xFF1111;
                 } else if (isGreenFlash) {
                     timerRGB = 0x00FF00;
                 } else {
@@ -292,8 +333,13 @@ public class TimingTowerHud implements IHudComponent {
             } else {
                 int totalLaps = Math.max(1, ClientRaceData.totalLaps);
                 int remLaps = Math.max(0, ClientRaceData.lapsRemaining);
-                int completedLaps = Math.max(0, totalLaps - remLaps);
-                int currentLap = Math.min(totalLaps, Math.max(1, completedLaps + 1));
+                int completedLaps = Math.max(0, Math.min(totalLaps, totalLaps - remLaps));
+                // RED FLAG : montrer les TOURS VALIDES du segment, pas le tour
+                // suivant. Exemple : 2 tours termines sur un restart de 4 =>
+                // LAP 2 OF 4 (et non LAP 3 OF 4 ni LAP 17 OF 20).
+                // Sans drapeau rouge, garder l'indication du tour en cours.
+                int currentLap = isRedFlag ? completedLaps
+                        : Math.min(totalLaps, completedLaps + 1);
 
                 if (isFinished) {
                     String fText = "FINISH";
@@ -308,7 +354,9 @@ public class TimingTowerHud implements IHudComponent {
                     ms.scale(fScale, fScale, 1f);
                     font.draw(ms, fComp, 0, 0, C_RED);
                     ms.popPose();
-                } else if (remLaps > 5) {
+                } else if (remLaps > 5 || isRedFlag) {
+                    // RED FLAG : LAP X OF Y du segment, fige sur ses tours
+                    // COMPLETS, meme lorsqu'il reste moins de cinq tours.
                     StringTextComponent topComp = new StringTextComponent("LAP");
                     topComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
                     float topScale = 0.65f;
@@ -317,20 +365,23 @@ public class TimingTowerHud implements IHudComponent {
                     ms.pushPose();
                     ms.translate(topX, baseY + 38, 0);
                     ms.scale(topScale, topScale, 1f);
-                    font.draw(ms, topComp, 0, 0, 0xFFB0B0B0);
+                    font.draw(ms, topComp, 0, 0, isRedFlag ? C_RED : 0xFFB0B0B0);
                     ms.popPose();
 
                     StringTextComponent botComp = new StringTextComponent(currentLap + " OF " + totalLaps);
                     botComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
-                    float botScale = 1.65f;
-                    int botW = (int)(font.width(botComp) * botScale);
+                    int rawW = Math.max(1, font.width(botComp));
+                    // 79 OF 79 / 100 OF 100 : jamais de texte coupe ou debordant.
+                    float botScale = Math.min(1.65f,
+                            (towerWidth - PAD_LEFT * 2 - 4) / (float) rawW);
+                    int botW = (int)(rawW * botScale);
                     int botX = baseX + (towerWidth - botW) / 2;
                     if (botX < baseX + PAD_LEFT) botX = baseX + PAD_LEFT;
 
                     ms.pushPose();
                     ms.translate(botX, baseY + 48, 0);
                     ms.scale(botScale, botScale, 1f);
-                    font.draw(ms, botComp, 0, 0, C_WHITE);
+                    font.draw(ms, botComp, 0, 0, isRedFlag ? C_RED : C_WHITE);
                     ms.popPose();
                 } else if (remLaps > 1) {
                     String lapNumStr = String.valueOf(remLaps);
@@ -356,15 +407,15 @@ public class TimingTowerHud implements IHudComponent {
                     ms.pushPose();
                     ms.translate(startBlockX, contentY, 0);
                     ms.scale(numScale, numScale, 1f);
-                    font.draw(ms, numComp, 0, 0, C_WHITE);
+                    font.draw(ms, numComp, 0, 0, isRedFlag ? C_RED : C_WHITE);
                     ms.popPose();
 
                     int textX = startBlockX + numW + 6;
                     ms.pushPose();
                     ms.translate(textX, contentY + 1, 0);
                     ms.scale(subScale, subScale, 1f);
-                    font.draw(ms, lapsComp, 0, 0, C_WHITE);
-                    font.draw(ms, toGoComp, 0, 9, 0xFFB0B0B0);
+                    font.draw(ms, lapsComp, 0, 0, isRedFlag ? C_RED : C_WHITE);
+                    font.draw(ms, toGoComp, 0, 9, isRedFlag ? C_RED : 0xFFB0B0B0);
                     ms.popPose();
                 } else {
                     String lText = "LAST LAP";
@@ -496,8 +547,9 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     private static void renderRightBadge(MatrixStack ms, FontRenderer font, int bx, int by, int w, int h, String status, boolean isFirst, boolean isTimed) {
-        int bg = C_BADGE_WHITE_BG;
-        int text = C_WHITE;
+        // Fond 100% opaque pour éliminer tout effet baveux ou rémanence de texte
+        int bg = isFirst ? 0xFFFFFFFF : C_BADGE_OPAQUE_BG;
+        int text = isFirst ? 0xFF0A0A12 : C_WHITE;
         String label;
 
         String s = status != null ? status.trim() : "";
@@ -505,16 +557,17 @@ public class TimingTowerHud implements IHudComponent {
         if (s.contains("FINAL_SECTOR") || s.equals("FINAL SECTOR")) {
             label = "FINAL SECTOR";
             bg = C_BADGE_RED_BG;
+            text = C_WHITE;
         } else if (s.contains("_BEST") || s.equals("BEST")) {
             bg = C_BADGE_RED_BG;
             text = C_WHITE;
-            label = s.replace("_BEST", "").replace("BEST", "");
+            label = s.replace("_BEST", "").replace("BEST", "").trim();
         } else if (s.contains("_PB") || s.equals("PB")) {
             bg = C_BADGE_ORANGE_BG;
             text = C_WHITE;
-            label = s.replace("_PB", "").replace("PB", "");
+            label = s.replace("_PB", "").replace("PB", "").trim();
         } else {
-            String cleanVal = s.replace("_ORANGE", "");
+            String cleanVal = s.replace("_ORANGE", "").trim();
             if (isTimed) {
                 label = cleanVal.startsWith("+") ? cleanVal.substring(1) : cleanVal;
                 if (label.isEmpty()) label = "0:00.000";
@@ -530,6 +583,7 @@ public class TimingTowerHud implements IHudComponent {
         boolean isFinalSector = label.equals("FINAL SECTOR");
         float bs = isFinalSector ? 0.42f : 0.52f;
 
+        // Rectangle bien net sans transparence parasite
         AbstractGui.fill(ms, bx, by, bx + w, by + h, bg);
 
         StringTextComponent badgeComp = new StringTextComponent(label);
@@ -549,6 +603,7 @@ public class TimingTowerHud implements IHudComponent {
     private static String formatFullName(String raw) {
         if (raw == null || raw.isEmpty()) return "???";
         String clean = raw.replaceAll("^[0-9]+\\s+", "").replace("_", " ").trim();
+        if (clean.contains("|")) clean = clean.split("\\|")[0].trim();
         String[] parts = clean.split("\\s+");
         if (parts.length >= 2) {
             String initial = parts[0].substring(0, 1).toUpperCase();
@@ -565,6 +620,7 @@ public class TimingTowerHud implements IHudComponent {
     private static String formatShortName(String raw) {
         if (raw == null || raw.isEmpty()) return "???";
         String clean = raw.replaceAll("^[0-9]+\\s+", "").replace("_", " ").trim();
+        if (clean.contains("|")) clean = clean.split("\\|")[0].trim();
         String[] parts = clean.split("\\s+");
         if (parts.length >= 2) {
             String initial = parts[0].substring(0, 1).toUpperCase();
@@ -613,6 +669,7 @@ public class TimingTowerHud implements IHudComponent {
     private static String getPilotStatus(String pilotName) {
         if (ClientRaceData.pilotStatuses == null) return "";
         String clean = pilotName.replaceAll("^[0-9]+\\s+", "").trim();
+        if (clean.contains("|")) clean = clean.split("\\|")[0].trim();
         String s = ClientRaceData.pilotStatuses.get(clean);
         if (s == null) s = ClientRaceData.pilotStatuses.get(pilotName);
         return s != null ? s : "";

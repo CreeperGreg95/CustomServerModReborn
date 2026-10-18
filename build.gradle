@@ -7,7 +7,7 @@ plugins {
     id 'com.github.johnrengelman.shadow' version '8.1.1'
 }
 
-version = '2.0.5.375'
+version = '2.0.6.3479'
 group = 'com.creepergreg.mmcustomservermod'
 
 base {
@@ -84,11 +84,14 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 // Configuration de ShadowJar
+
 shadowJar {
-    archiveClassifier.set('')
+    // Évite que jar et shadowJar écrivent dans le même fichier
+    archiveClassifier.set('all')
+
     configurations = [project.configurations.shade]
 
-    // RELOCATIONS CRITIQUES : évite le conflit avec le Apache HttpClient 4.3.3 de Minecraft
+    // Relocations pour éviter les conflits avec Minecraft
     relocate 'org.apache.http', 'com.creepergreg.mmcustomservermod.shadow.org.apache.http'
     relocate 'org.apache.commons', 'com.creepergreg.mmcustomservermod.shadow.org.apache.commons'
     relocate 'com.fasterxml.jackson', 'com.creepergreg.mmcustomservermod.shadow.com.fasterxml.jackson'
@@ -98,9 +101,8 @@ shadowJar {
     exclude 'META-INF/*.RSA'
     exclude 'META-INF/INDEX.LIST'
     exclude 'module-info.class'
-
-    finalizedBy 'reobfShadowJar'
 }
+
 
 tasks.named('jar', Jar).configure {
     manifest {
@@ -117,12 +119,19 @@ tasks.named('jar', Jar).configure {
 }
 
 // Branche la réobfuscation de Forge sur le jar produit par Shadow
+
 reobf {
     shadowJar {}
 }
 
+// Réobfusquer le JAR contenant les dépendances
+tasks.named('reobfShadowJar').configure {
+    dependsOn tasks.named('shadowJar')
+}
+
+// S'assurer que le build exécute bien la réobfuscation
 tasks.named('assemble').configure {
-    dependsOn shadowJar
+    dependsOn tasks.named('reobfShadowJar')
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -1,6 +1,7 @@
 package com.creepergreg.mmcustomservermod.motogp.tileentity;
 
 import com.creepergreg.mmcustomservermod.motogp.blocks.MotoGPBlocks;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceStartLightingManager;
 import net.minecraft.block.BlockState;
 import net.minecraft.nbt.CompoundNBT;
 import net.minecraft.network.NetworkManager;
@@ -42,10 +43,26 @@ public class TrackLightTileEntity extends TileEntity {
                 .build();
     }
 
-    // Ajout : Empêche le masquage (frustum culling) hors du champ de vision immédiat
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
-        return new AxisAlignedBB(worldPosition).inflate(1.5);
+        return new AxisAlignedBB(worldPosition).inflate(2.5);
+    }
+
+    // Enregistrement à chaque chargement de chunk, y compris après réouverture de la map.
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) {
+            RaceStartLightingManager.registerLight(worldPosition);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level != null && !level.isClientSide) {
+            RaceStartLightingManager.unregisterLight(worldPosition);
+        }
+        super.setRemoved();
     }
 
     // ─── NBT ─────────────────────────────────────────────────────────────────
@@ -98,6 +115,10 @@ public class TrackLightTileEntity extends TileEntity {
     }
 
     public void setCurrentState(LightState state) {
+        // Garde anti-spam réseau : ne synchronise que si l'état a réellement changé
+        if (this.currentState == state) {
+            return;
+        }
         this.currentState = state;
         setChanged();
         if (level != null && !level.isClientSide) {

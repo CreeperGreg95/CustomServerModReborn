@@ -2,6 +2,7 @@ package com.creepergreg.mmcustomservermod.motogp.hud;
 
 import com.creepergreg.mmcustomservermod.motogp.hud.banner.FlagBannerHud;
 import com.creepergreg.mmcustomservermod.motogp.hud.banner.ProcedureBannerHud;
+import com.creepergreg.mmcustomservermod.motogp.hud.banner.RaceDirectionBannerHud;
 import com.creepergreg.mmcustomservermod.motogp.hud.procedure.PitlaneProcedureHud;
 import com.creepergreg.mmcustomservermod.motogp.hud.results.SessionResultsHud;
 import com.creepergreg.mmcustomservermod.motogp.hud.session.SessionBadgeHud;
@@ -32,6 +33,7 @@ public class MotoGPHudManager {
         components.add(new ProcedureBannerHud());
         components.add(new PitlaneProcedureHud());
         components.add(new WatermarkHud());
+        components.add(new RaceDirectionBannerHud());
     }
 
     // ── MASQUE LE CHAT PENDANT L'ÉCRAN DES RÉSULTATS ─────────────────────────────
