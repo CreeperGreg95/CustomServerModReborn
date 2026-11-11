@@ -27,6 +27,10 @@ public class BlockifyScreen extends Screen {
     private int trackScrollOffset = 0;
     private int lyricsScrollOffset = 0;
     private long lastClickTime = 0;
+    private boolean draggingProgress = false;
+    private boolean draggingVolume = false;
+    private double previewSeconds = 0;
+
 
     private static final int COLOR_BG = 0xFF000000;
     private static final int COLOR_PANEL = 0xFF121212;
@@ -66,7 +70,7 @@ public class BlockifyScreen extends Screen {
         fill(matrix, 0, 0, this.width, this.height, COLOR_BG);
 
         int topBarH = 26;
-        int bottomPlayerH = 42;
+        int bottomPlayerH = bottomPlayerHeight();
         int mainAreaH = this.height - topBarH - bottomPlayerH;
 
         int leftSidebarW = Math.max(90, (int)(this.width * 0.18));
@@ -329,6 +333,30 @@ public class BlockifyScreen extends Screen {
         }
     }
 
+    // All control positions are shared by rendering and input hit-testing.
+    // Barre du lecteur plus aerée en GUI Scale Auto, sans modifier la zone des onglets.
+    private int bottomPlayerHeight() {
+        return this.height >= 400 ? 70 : (this.height >= 280 ? 62 : 52);
+    }
+    private int playerTop() { return this.height - bottomPlayerHeight(); }
+    private int progressWidth() { return Math.max(80, Math.min(260, (int) (this.width * 0.28))); }
+    private int progressX() { return this.width / 2 - progressWidth() / 2; }
+    private int progressY() { return playerTop() + bottomPlayerHeight() - 19; }
+    private int volumeWidth() { return Math.max(36, Math.min(90, this.width / 8)); }
+    private int volumeX() { return this.width - 78 - volumeWidth(); }
+    private int volumeY() { return playerTop() + bottomPlayerHeight() - 20; }
+
+    private double seekFromMouse(double mouseX) {
+        BlockifyAudioPlayer player = BlockifyAudioPlayer.INSTANCE;
+        double ratio = Math.max(0, Math.min(1, (mouseX - progressX()) / progressWidth()));
+        return ratio * player.getDurationSeconds();
+    }
+
+    private void volumeFromMouse(double mouseX) {
+        double ratio = Math.max(0, Math.min(1, (mouseX - volumeX()) / volumeWidth()));
+        BlockifyAudioPlayer.INSTANCE.setVolumePercent((int) Math.round(100 * ratio));
+    }
+
     private void renderBottomPlayer(MatrixStack matrix, int x, int y, int w, int h, int mouseX, int mouseY) {
         fill(matrix, x, y, x + w, y + h, COLOR_BG);
         fill(matrix, x, y, x + w, y + 1, 0xFF222222);
@@ -338,57 +366,83 @@ public class BlockifyScreen extends Screen {
 
         // 1. Infos gauche / statut de chargement
         if (player.isLoading) {
-            this.font.draw(matrix, TextFormatting.YELLOW + "[" + player.statusMessage + "]", x + 12, y + 10, 0xFFFF00);
+            this.font.draw(matrix, TextFormatting.YELLOW + "[" + player.statusMessage + "]", x + 12, y + 15, 0xFFFF00);
             if (track != null) {
-                this.font.draw(matrix, font.plainSubstrByWidth(track.title, 140), x + 12, y + 22, COLOR_MUTED);
+                this.font.draw(matrix, font.plainSubstrByWidth(track.title, 140), x + 12, y + 33, COLOR_MUTED);
             }
         } else if (track != null) {
             String title = font.plainSubstrByWidth(track.title, (int)(w * 0.25));
-            this.font.draw(matrix, TextFormatting.BOLD + title, x + 12, y + 10, 0xFFFFFF);
-            this.font.draw(matrix, font.plainSubstrByWidth(track.composer, (int)(w * 0.25)), x + 12, y + 22, COLOR_MUTED);
+            this.font.draw(matrix, TextFormatting.BOLD + title, x + 12, y + 15, 0xFFFFFF);
+            this.font.draw(matrix, font.plainSubstrByWidth(track.composer, (int)(w * 0.25)), x + 12, y + 33, COLOR_MUTED);
         } else {
-            this.font.draw(matrix, "Aucun titre selectionne", x + 12, y + 16, COLOR_MUTED);
+            this.font.draw(matrix, "Aucun titre selectionne", x + 12, y + 25, COLOR_MUTED);
         }
 
         // 2. Contrôles centre
         int centerX = x + w / 2;
-        this.font.draw(matrix, "<<", centerX - 28, y + 8, COLOR_MUTED);
+        this.font.draw(matrix, "<<", centerX - 28, y + 14, COLOR_MUTED);
         String playIcon = player.isPlaying() ? "||" : ">";
-        this.font.draw(matrix, TextFormatting.BOLD + playIcon, centerX - 2, y + 8, 0xFFFFFF);
-        this.font.draw(matrix, ">>", centerX + 18, y + 8, COLOR_MUTED);
+        this.font.draw(matrix, TextFormatting.BOLD + playIcon, centerX - 2, y + 14, 0xFFFFFF);
+        this.font.draw(matrix, ">>", centerX + 18, y + 14, COLOR_MUTED);
 
-        int barW = Math.max(120, (int)(w * 0.28));
-        int barX = centerX - barW / 2;
-        int barY = y + 24;
+        int barW = progressWidth();
+        int barX = progressX();
+        int barY = progressY();
         fill(matrix, barX, barY, barX + barW, barY + 3, 0xFF333333);
 
-        double elapsed = player.getElapsedSeconds();
-        double total = (track != null && track.duration_sec > 0) ? track.duration_sec : 180.0;
-        int progressFillW = (int) Math.min(barW, (elapsed / total) * barW);
+        double elapsed = draggingProgress ? previewSeconds : player.getElapsedSeconds();
+        double total = player.getDurationSeconds();
+        int progressFillW = (int) Math.max(0, Math.min(barW, (elapsed / Math.max(1, total)) * barW));
         fill(matrix, barX, barY, barX + progressFillW, barY + 3, COLOR_GREEN);
+        // Visible playhead: click or drag to jump anywhere in the song.
+        fill(matrix, barX + progressFillW - 2, barY - 2, barX + progressFillW + 2, barY + 5, 0xFFFFFFFF);
 
         this.font.draw(matrix, formatTime((int)elapsed), barX - 26, barY - 2, COLOR_MUTED);
         this.font.draw(matrix, "-" + formatTime((int)Math.max(0, total - elapsed)), barX + barW + 6, barY - 2, COLOR_MUTED);
 
-        int lyricsBtnX = w - 55;
+        // Dedicated volume control (separate from Minecraft music/master volume).
+        int volX = volumeX(), volY = volumeY(), volW = volumeWidth();
+        int pct = player.getVolumePercent();
+        this.font.draw(matrix, "Vol " + pct + "%", volX, y + 15, COLOR_MUTED);
+        fill(matrix, volX, volY, volX + volW, volY + 3, 0xFF333333);
+        int volFill = (int) Math.round(volW * (pct / 100.0));
+        fill(matrix, volX, volY, volX + volFill, volY + 3, COLOR_GREEN);
+        fill(matrix, volX + volFill - 2, volY - 2, volX + volFill + 2, volY + 5, 0xFFFFFFFF);
+
         // Bouton Paroles (existant - gère l'onglet du GUI)
         this.font.draw(matrix, "[Paroles]", w - 55, y + 16,
                 (currentTab == ViewTab.LYRICS) ? COLOR_GREEN : COLOR_MUTED);
 
         // NOUVEAU BOUTON [ST] : Gère uniquement les sous-titres hors du GUI
         this.font.draw(matrix, BlockifyConfig.SHOW_SUBTITLES ? "§a[ST: ON]" : "§7[ST: OFF]",
-                w - 55, y + 27, 0xFFFFFF);
+                w - 55, y + 33, 0xFFFFFF);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            // Sliders must not be throttled by the 220 ms button anti-double-click.
+            if (mouseY >= volumeY() - 5 && mouseY <= volumeY() + 9
+                    && mouseX >= volumeX() - 4 && mouseX <= volumeX() + volumeWidth() + 4) {
+                draggingVolume = true;
+                volumeFromMouse(mouseX);
+                return true;
+            }
+            if (mouseY >= progressY() - 6 && mouseY <= progressY() + 10
+                    && mouseX >= progressX() - 4 && mouseX <= progressX() + progressWidth() + 4
+                    && BlockifyAudioPlayer.INSTANCE.getCurrentTrack() != null) {
+                draggingProgress = true;
+                previewSeconds = seekFromMouse(mouseX);
+                // Clicking once immediately changes the position.
+                BlockifyAudioPlayer.INSTANCE.seekToSeconds(previewSeconds);
+                return true;
+            }
             long now = System.currentTimeMillis();
             if (now - lastClickTime < 220) return true;
             lastClickTime = now;
 
             int topBarH = 26;
-            int bottomPlayerH = 42;
+            int bottomPlayerH = bottomPlayerHeight();
             int leftSidebarW = Math.max(90, (int)(this.width * 0.18));
             int rightSidebarW = Math.max(115, (int)(this.width * 0.24));
             int centerW = this.width - leftSidebarW - rightSidebarW - 8;
@@ -413,8 +467,8 @@ public class BlockifyScreen extends Screen {
 
             // 3. Contrôles lecteur bas
             int cX = this.width / 2;
-            int playY = this.height - bottomPlayerH;
-            if (mouseY >= playY && mouseY <= playY + 20) {
+            int playY = playerTop();
+            if (mouseY >= playY + 8 && mouseY <= playY + 30) {
                 if (mouseX >= cX - 35 && mouseX <= cX - 15) {
                     BlockifyAudioPlayer.INSTANCE.prevTrack();
                     return true;
@@ -427,22 +481,16 @@ public class BlockifyScreen extends Screen {
                 }
             }
 
-            // 4. Bouton Paroles en bas à droite
-            if (mouseX >= this.width - 60 && mouseX <= this.width - 10 && mouseY >= this.height - 32) {
-                currentTab = (currentTab == ViewTab.LYRICS) ? ViewTab.TRACKS : ViewTab.LYRICS;
-                return true;
-            }
-
             // 4. Bouton [Paroles] — gère l'onglet du GUI (haut de la zone bas-droite)
             if (mouseX >= this.width - 65 && mouseX <= this.width - 5
-                    && mouseY >= this.height - 28 && mouseY < this.height - 18) {
+                    && mouseY >= playerTop() + 12 && mouseY < playerTop() + 28) {
                 currentTab = (currentTab == ViewTab.LYRICS) ? ViewTab.TRACKS : ViewTab.LYRICS;
                 return true;
             }
 
             // 5. Bouton [ST: ON/OFF] — gère uniquement les sous-titres HUD (bas de la zone bas-droite)
             if (mouseX >= this.width - 65 && mouseX <= this.width - 5
-                    && mouseY >= this.height - 18 && mouseY <= this.height - 4) {
+                    && mouseY >= playerTop() + 29 && mouseY <= playerTop() + 47) {
                 BlockifyConfig.SHOW_SUBTITLES = !BlockifyConfig.SHOW_SUBTITLES;
                 return true;
             }
@@ -493,6 +541,35 @@ public class BlockifyScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && draggingVolume) {
+            volumeFromMouse(mouseX);
+            return true;
+        }
+        if (button == 0 && draggingProgress) {
+            previewSeconds = seekFromMouse(mouseX);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && (draggingProgress || draggingVolume)) {
+            if (draggingProgress) {
+                previewSeconds = seekFromMouse(mouseX);
+                BlockifyAudioPlayer.INSTANCE.seekToSeconds(previewSeconds);
+            } else {
+                volumeFromMouse(mouseX);
+            }
+            draggingProgress = false;
+            draggingVolume = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override

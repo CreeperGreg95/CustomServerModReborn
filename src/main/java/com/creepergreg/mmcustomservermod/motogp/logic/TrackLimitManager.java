@@ -11,7 +11,7 @@ public class TrackLimitManager {
     private static final Map<UUID, Long> lastWarningTick = new HashMap<>();
 
     public static void onPlayerTriggerTrackLimit(ServerPlayerEntity player) {
-        if (player == null || player.level == null) return;
+        if (player == null || player.level == null || !GPManager.isHudVisible()) return;
 
         UUID id = player.getUUID();
         long now = player.level.getGameTime();

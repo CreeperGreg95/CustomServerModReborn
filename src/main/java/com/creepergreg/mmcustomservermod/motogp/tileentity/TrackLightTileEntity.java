@@ -1,6 +1,7 @@
 package com.creepergreg.mmcustomservermod.motogp.tileentity;
 
 import com.creepergreg.mmcustomservermod.motogp.blocks.MotoGPBlocks;
+import com.creepergreg.mmcustomservermod.motogp.blocks.TrackLightBlock;
 import com.creepergreg.mmcustomservermod.motogp.logic.RaceStartLightingManager;
 import net.minecraft.block.BlockState;
 import net.minecraft.nbt.CompoundNBT;
@@ -54,6 +55,13 @@ public class TrackLightTileEntity extends TileEntity {
         super.onLoad();
         if (level != null && !level.isClientSide) {
             RaceStartLightingManager.registerLight(worldPosition);
+            BlockState currentBlock = getBlockState();
+            if (currentBlock.hasProperty(TrackLightBlock.LIGHT_LEVEL)) {
+                int value = lightFor(currentState);
+                if (currentBlock.getValue(TrackLightBlock.LIGHT_LEVEL) != value) {
+                    level.setBlock(worldPosition, currentBlock.setValue(TrackLightBlock.LIGHT_LEVEL, value), 3);
+                }
+            }
         }
     }
 
@@ -110,6 +118,17 @@ public class TrackLightTileEntity extends TileEntity {
 
     // ─── Accesseurs ──────────────────────────────────────────────────────────
 
+    private static int lightFor(LightState s) {
+        switch (s) {
+            case START_1: return 3;
+            case START_2: return 6;
+            case START_3: return 9;
+            case START_4: return 12;
+            case START_5: case GREEN: case RED_FIXED: case YELLOW_FLASHING: return 15;
+            default: return 0;
+        }
+    }
+
     public LightState getCurrentState() {
         return currentState;
     }
@@ -121,6 +140,17 @@ public class TrackLightTileEntity extends TileEntity {
         }
         this.currentState = state;
         setChanged();
+        // La luminosite est un BlockState pour que le moteur d'eclairage Minecraft
+        // recalcule effectivement la lumiere du monde (pas seulement le rendu).
+        if (level != null && !level.isClientSide) {
+            BlockState blockState = getBlockState();
+            if (blockState.hasProperty(TrackLightBlock.LIGHT_LEVEL)) {
+                int value = lightFor(state);
+                if (blockState.getValue(TrackLightBlock.LIGHT_LEVEL) != value) {
+                    level.setBlock(worldPosition, blockState.setValue(TrackLightBlock.LIGHT_LEVEL, value), 3);
+                }
+            }
+        }
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }

@@ -62,6 +62,7 @@ public class BlockifyAudioPlayer {
 
     private volatile long trackPlayRealTimestamp = 0;
     private volatile boolean firstAudioFrameWritten = false;
+    private volatile double seekAnchorSeconds = 0.0;
 
     private boolean isActuallyPlaying = false;
     private double pausedAtSeconds = 0;
@@ -72,6 +73,7 @@ public class BlockifyAudioPlayer {
         AudioSourceManagers.registerRemoteSources(playerManager);
 
         player = playerManager.createPlayer();
+        player.setVolume(100);
 
         player.addListener(new AudioEventAdapter() {
             @Override
@@ -131,7 +133,7 @@ public class BlockifyAudioPlayer {
                      * de l'envoi réel des données audio vers la sortie.
                      */
                     if (!firstAudioFrameWritten) {
-                        trackPlayRealTimestamp = System.currentTimeMillis();
+                        trackPlayRealTimestamp = System.currentTimeMillis() - (long) (seekAnchorSeconds * 1000.0);
                         firstAudioFrameWritten = true;
                     }
 
@@ -182,6 +184,7 @@ public class BlockifyAudioPlayer {
         // Réinitialisation de la synchronisation audio
         trackPlayRealTimestamp = 0;
         firstAudioFrameWritten = false;
+        seekAnchorSeconds = 0.0;
         pausedAtSeconds = 0;
         isActuallyPlaying = false;
 
@@ -239,6 +242,34 @@ public class BlockifyAudioPlayer {
         });
     }
 
+    /** Blockify-only volume; does not change Minecraft's global sound sliders. */
+    public void setVolumePercent(int percent) {
+        player.setVolume(Math.max(0, Math.min(100, percent)));
+    }
+
+    public int getVolumePercent() {
+        return player.getVolume();
+    }
+
+    /** Seek the active Lavaplayer track, including the lyric/GUI clock. */
+    public boolean seekToSeconds(double seconds) {
+        AudioTrack active = player.getPlayingTrack();
+        if (active == null || !active.isSeekable()) return false;
+        double duration = getDurationSeconds();
+        if (duration <= 0 || !Double.isFinite(seconds)) return false;
+        double target = Math.max(0.0, Math.min(seconds, Math.max(0.0, duration - 0.1)));
+        active.setPosition((long) (target * 1000.0));
+        // Discard already buffered PCM belonging to the previous position.
+        if (outputLine != null && outputLine.isOpen()) outputLine.flush();
+        seekAnchorSeconds = target;
+        pausedAtSeconds = target;
+        trackPlayRealTimestamp = 0;
+        firstAudioFrameWritten = false;
+        activeLyricText = "";
+        tickLyrics();
+        return true;
+    }
+
     public void stop() {
         player.stopTrack();
         isActuallyPlaying = false;
@@ -248,6 +279,7 @@ public class BlockifyAudioPlayer {
         pausedAtSeconds = 0;
         trackPlayRealTimestamp = 0;
         firstAudioFrameWritten = false;
+        seekAnchorSeconds = 0.0;
     }
 
     public void togglePlay() {
@@ -259,12 +291,14 @@ public class BlockifyAudioPlayer {
         }
 
         boolean willPause = !player.isPaused();
+        if (willPause) {
+            // Capture the time before changing the playback state.
+            pausedAtSeconds = getElapsedSeconds();
+        }
         player.setPaused(willPause);
         isActuallyPlaying = !willPause;
 
-        if (willPause) {
-            pausedAtSeconds = getElapsedSeconds();
-        } else {
+        if (!willPause) {
             /*
              * On reprend le chrono à partir du temps déjà écoulé.
              * Le timestamp représente maintenant le temps audio/logique,
@@ -323,7 +357,7 @@ public class BlockifyAudioPlayer {
      * du pipeline LavaPlayer.
      */
     public double getElapsedSeconds() {
-        if (!isActuallyPlaying && pausedAtSeconds > 0) {
+        if (!isActuallyPlaying && player.getPlayingTrack() != null && player.isPaused()) {
             return pausedAtSeconds;
         }
 

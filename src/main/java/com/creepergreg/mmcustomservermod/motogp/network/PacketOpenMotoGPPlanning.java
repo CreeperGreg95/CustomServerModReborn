@@ -1,7 +1,5 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
-import com.creepergreg.mmcustomservermod.motogp.client.MotoGPPlanningScreen;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
 
@@ -14,7 +12,8 @@ public class PacketOpenMotoGPPlanning {
 
     public static void handle(PacketOpenMotoGPPlanning msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            Minecraft.getInstance().setScreen(new MotoGPPlanningScreen());
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPPlanningPacketClientHandler.open());
         });
         ctx.get().setPacketHandled(true);
     }

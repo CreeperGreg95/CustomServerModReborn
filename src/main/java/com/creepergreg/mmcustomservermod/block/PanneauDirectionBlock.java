@@ -1,13 +1,12 @@
 package com.creepergreg.mmcustomservermod.block;
 
-import com.creepergreg.mmcustomservermod.client.gui.PanneauDirectionScreen;
+import com.creepergreg.mmcustomservermod.client.gui.PanneauDirectionClientAccess;
 import com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
 import com.creepergreg.mmcustomservermod.tileentity.PanneauDirectionTileEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockRenderType;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalBlock;
-import net.minecraft.client.Minecraft;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.BlockItemUseContext;
@@ -132,7 +131,7 @@ public class PanneauDirectionBlock extends HorizontalBlock {
 
             if (world.isClientSide) {
                 DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
-                    Minecraft.getInstance().setScreen(new PanneauDirectionScreen(tile));
+                    PanneauDirectionClientAccess.open(tile);
                 });
             }
             return ActionResultType.sidedSuccess(world.isClientSide);

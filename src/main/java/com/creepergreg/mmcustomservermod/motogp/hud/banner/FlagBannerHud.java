@@ -3,15 +3,17 @@ package com.creepergreg.mmcustomservermod.motogp.hud.banner;
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
-import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.Style;
 
 public class FlagBannerHud implements IHudComponent {
+
+    private static final ResourceLocation FONT_FLAG = new ResourceLocation("minecraftmodde", "mgpdisplaymediumexpanded");
 
     private String activeFlag = "OFF";
     private String bannerText = "";
@@ -23,12 +25,6 @@ public class FlagBannerHud implements IHudComponent {
     @Override
     public boolean isVisible() {
         if (!ClientRaceData.hudVisible) return false;
-
-        // Empêche formellement de superposer TRACK CLEAR sur WARM UP LAP ou SIGHTING LAP
-        if (ClientRaceData.phase == RacePhase.SIGHTING_LAP || ClientRaceData.phase == RacePhase.WARMUP_LAP) {
-            return false;
-        }
-
         String flag = ClientRaceData.activeFlag != null ? ClientRaceData.activeFlag.toUpperCase() : "OFF";
         return !flag.equals("OFF") || animProgress > 0.01f;
     }
@@ -85,7 +81,7 @@ public class FlagBannerHud implements IHudComponent {
         if (animProgress <= 0.01f || bannerText.isEmpty()) return;
 
         StringTextComponent textComp = new StringTextComponent(bannerText);
-        textComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
+        textComp.setStyle(Style.EMPTY.withFont(FONT_FLAG));
 
         int textW = font.width(textComp);
         int bannerHeight = 20;
@@ -97,7 +93,7 @@ public class FlagBannerHud implements IHudComponent {
 
         int targetY = 16;
         int offscreenY = -bannerHeight - 6;
-        int bannerY = (int)(offscreenY + (targetY - offscreenY) * animProgress);
+        int bannerY = (int) (offscreenY + (targetY - offscreenY) * animProgress);
 
         ms.pushPose();
         ms.translate(0, 0, 400);
@@ -105,7 +101,7 @@ public class FlagBannerHud implements IHudComponent {
         HudRenderUtils.drawBeveledRect(ms, bannerX, bannerY, bannerWidth, bannerHeight, bevel, bgColor);
 
         int textX = bannerX + (bannerWidth - textW) / 2;
-        int textY = bannerY + (bannerHeight - font.lineHeight) / 2;
+        int textY = bannerY + 8; // V30.8 : encore 3 px plus bas que V30.7
         font.draw(ms, textComp, textX, textY, textColor);
 
         ms.popPose();

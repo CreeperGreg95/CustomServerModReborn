@@ -3,11 +3,9 @@ package com.creepergreg.mmcustomservermod;
 import com.creepergreg.mmcustomservermod.client.BlockifyHudOverlay;
 import com.creepergreg.mmcustomservermod.motogp.blocks.MotoGPBlocks;
 import com.creepergreg.mmcustomservermod.motogp.client.FlagPanelRenderer;
-import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudOverlay;
 import com.creepergreg.mmcustomservermod.client.gui.PanneauAutorouteScreen;
 import com.creepergreg.mmcustomservermod.client.gui.PanneauRueScreen;
 import com.creepergreg.mmcustomservermod.client.renderer.*;
-import com.creepergreg.mmcustomservermod.logic.BlockifyCommand;
 import com.creepergreg.mmcustomservermod.init.*;
 import com.creepergreg.mmcustomservermod.motogp.client.TrackLightRenderer;
 import com.creepergreg.mmcustomservermod.motogp.data.GPData;
@@ -76,6 +74,9 @@ public class MMCustomMod {
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 
+        // Enregistrement anticipé et identique client / serveur des paquets.
+        // Doit être terminé avant toute connexion et synchronisation de course.
+        ModNetwork.registerPackets();
         PacketHandler.register();
         ContainerInit.CONTAINERS.register(bus);
         ModTileEntities.TILE_ENTITIES.register(bus);
@@ -114,8 +115,8 @@ public class MMCustomMod {
                         })
         );
 
-        // 2. Commande Blockify (/blockify play, stop...)
-        BlockifyCommand.register(event.getDispatcher());
+        // Blockify : enregistrement Brigadier commun (aucune classe client chargee ici).
+        com.creepergreg.mmcustomservermod.logic.BlockifyCommand.register(event.getDispatcher());
     }
 
     private void clientSetup(final FMLClientSetupEvent event) {

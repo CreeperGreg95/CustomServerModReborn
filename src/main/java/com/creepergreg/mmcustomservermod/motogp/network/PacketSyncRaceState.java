@@ -1,6 +1,5 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
-import com.creepergreg.mmcustomservermod.motogp.hud.tower.TimingTowerHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
@@ -122,10 +121,8 @@ public class PacketSyncRaceState {
 
     public static void handle(PacketSyncRaceState msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            ClientRaceData.update(msg);
-            if (msg.towerActive) {
-                TimingTowerHud.showTower(0);
-            }
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPSyncPacketClientHandler.apply(msg));
         });
         ctx.get().setPacketHandled(true);
     }

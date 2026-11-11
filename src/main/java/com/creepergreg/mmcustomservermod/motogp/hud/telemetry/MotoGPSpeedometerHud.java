@@ -2,6 +2,9 @@ package com.creepergreg.mmcustomservermod.motogp.hud.telemetry;
 
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
+import com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud;
+import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudScaleSettings;
+import com.creepergreg.mmcustomservermod.motogp.hud.results.SessionResultsHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -44,7 +47,7 @@ public class MotoGPSpeedometerHud implements IHudComponent {
 
     @Override
     public boolean isVisible() {
-        if (!ENABLED) return false;
+        if (!ENABLED || SessionResultsHud.isResultsActive()) return false;
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null
                 && ClientRaceData.hudVisible
@@ -91,7 +94,12 @@ public class MotoGPSpeedometerHud implements IHudComponent {
         int centerX = screenWidth - 52;
         int topY = screenHeight - 62;
 
+        // Ce HUD est rendu via son propre événement Forge et n'est pas dans
+        // MotoGPHudManager. Appliquer ici le même facteur, ancré en bas à droite.
+        float hudScale = MotoGPHudScaleSettings.getScale();
         ms.pushPose();
+        ms.translate(screenWidth * (1f - hudScale), screenHeight * (1f - hudScale), 0f);
+        ms.scale(hudScale, hudScale, 1f);
         ms.translate(0, 0, 420);
 
         // ── 1. GESTION DU PSEUDO (Court / Long si 4+ caractères) ───────────
@@ -105,8 +113,9 @@ public class MotoGPSpeedometerHud implements IHudComponent {
             displayedName = showFullName ? rawName : rawName.substring(0, 3);
         }
 
-        String pilotNumber = getPlayerConfiguredNumber(mc);
-        int teamColor = getPlayerTeamColor(mc);
+        int configuredNumber = PilotIdentityHud.number(mc.player.getName().getString(), 0);
+        String pilotNumber = configuredNumber > 0 ? Integer.toString(configuredNumber) : "--";
+        int teamColor = configuredNumber > 0 ? PilotIdentityHud.colour(configuredNumber) : 0xFF666666;
 
         StringTextComponent nameComp = new StringTextComponent(displayedName);
         nameComp.setStyle(Style.EMPTY.withFont(FONT_TEXT));
@@ -142,7 +151,7 @@ public class MotoGPSpeedometerHud implements IHudComponent {
         ms.pushPose();
         ms.translate(numBoxX + (numBoxW - numW) / 2.0f, topY + 2.5f, 0);
         ms.scale(numScale, numScale, 1f);
-        font.draw(ms, numComp, 0, 0, 0xFFFFFFFF);
+        font.draw(ms, numComp, 0, 0, PilotIdentityHud.numberTextColour(teamColor));
         ms.popPose();
 
         // Tiret droit

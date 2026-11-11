@@ -2,6 +2,7 @@ package com.creepergreg.mmcustomservermod.motogp.hud.status;
 
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
+import com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -68,8 +69,9 @@ public class PilotLiveStatusHud implements IHudComponent {
 
         String nameStr = mc.player.getName().getString().toUpperCase();
         String posStr = "1";
-        String numStr = "1";
-        int teamColor = 0xFFE2001A;
+        int pilotNumber = PilotIdentityHud.number(mc.player.getName().getString(), 0);
+        String numStr = pilotNumber > 0 ? Integer.toString(pilotNumber) : "--";
+        int teamColor = pilotNumber > 0 ? PilotIdentityHud.colour(pilotNumber) : 0xFF666666;
 
         long running = Math.max(0L, now - ClientRaceData.currentLapStartTime);
         String liveTimeStr = String.format("%d:%02d.%03d", (running / 60000), (running / 1000) % 60, running % 1000);
@@ -110,7 +112,7 @@ public class PilotLiveStatusHud implements IHudComponent {
         float nScale = nw > (numBoxW - 2) ? (float)(numBoxW - 2) / nw : 0.65f;
         ms.translate(numBoxX + (numBoxW - (nw * nScale)) / 2.0f, animatedY + 4.5f, 0);
         ms.scale(nScale, nScale, 1f);
-        font.draw(ms, numComp, 0, 0, 0xFFFFFFFF);
+        font.draw(ms, numComp, 0, 0, PilotIdentityHud.numberTextColour(teamColor));
         ms.popPose();
 
         int maxNameW = (numBoxX - (startX + posBoxW + 4)) - 2;

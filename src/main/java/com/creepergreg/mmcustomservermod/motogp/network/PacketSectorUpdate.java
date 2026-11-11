@@ -37,23 +37,8 @@ public class PacketSectorUpdate {
 
     public static void handle(PacketSectorUpdate msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            if (msg.sectorIndex == -1) {
-                ClientRaceData.currentLapStartTime = msg.lapStartTime;
-                ClientRaceData.currentLapTimeFormatted = msg.formattedLap;
-                ClientRaceData.latestSectorDelta = "";
-                ClientRaceData.sectorColors = new int[]{ 0xFF555555, 0xFF555555, 0xFF555555, 0xFF555555 };
-            } else if (msg.sectorIndex >= 0 && msg.sectorIndex < 4) {
-                if (ClientRaceData.sectorColors != null && ClientRaceData.sectorColors.length == 4) {
-                    ClientRaceData.sectorColors[msg.sectorIndex] = msg.color;
-                }
-                if (msg.sectorIndex == 3 && msg.lapStartTime == 0) {
-                    ClientRaceData.currentLapTimeFormatted = msg.formattedLap;
-                    ClientRaceData.latestSectorDelta = "";
-                } else {
-                    ClientRaceData.latestSectorDelta = msg.formattedLap;
-                    ClientRaceData.latestSectorDeltaColor = msg.color;
-                }
-            }
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPSectorPacketClientHandler.apply(msg));
         });
         ctx.get().setPacketHandled(true);
     }

@@ -4,8 +4,12 @@ import com.creepergreg.mmcustomservermod.motogp.network.*;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.network.NetworkRegistry;
 import net.minecraftforge.fml.network.simple.SimpleChannel;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 public class ModNetwork {
+    private static final Logger LOGGER = LogManager.getLogger("CustomServerModNetwork");
+    private static boolean packetsRegistered = false;
 
     private static final String PROTOCOL_VERSION = "1";
 
@@ -21,7 +25,11 @@ public class ModNetwork {
         return packetId++;
     }
 
-    public static void registerPackets() {
+    public static synchronized void registerPackets() {
+        if (packetsRegistered) {
+            LOGGER.debug("[CSM] Paquets mmcustomservermod:main deja enregistres ({}).", packetId);
+            return;
+        }
         // Paquet 1 : Serveur -> Client (Ouvrir l'écran du quiz)
         CHANNEL.messageBuilder(OpenQuizScreenPacket.class, nextId())
                 .encoder(OpenQuizScreenPacket::encode)
@@ -79,5 +87,8 @@ public class ModNetwork {
                 .decoder(PacketSectorUpdate::decode)
                 .consumer(PacketSectorUpdate::handle)
                 .add();
+
+        packetsRegistered = true;
+        LOGGER.info("[CSM] Canal mmcustomservermod:main : {} paquets enregistres, PacketSyncRaceState present (ID 5).", packetId);
     }
 }
