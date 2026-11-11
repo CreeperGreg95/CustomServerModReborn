@@ -4,6 +4,7 @@ import com.creepergreg.mmcustomservermod.motogp.client.MotoGPAudioManager;
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
+import com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.logic.RaceDirectionManager;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
@@ -24,7 +25,6 @@ import net.minecraft.util.text.Style;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class SessionResultsHud implements IHudComponent {
 
@@ -432,7 +432,7 @@ public class SessionResultsHud implements IHudComponent {
             StringTextComponent numComp = new StringTextComponent(String.valueOf(number));
             numComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
             float nw = font.width(numComp) * 0.75f;
-            int numTextColor = (teamColor == 0xFFFFFFFF || teamColor == 0xFFD6E000) ? 0xFF000000 : 0xFFFFFFFF;
+            int numTextColor = com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud.numberTextColour(teamColor);
 
             ms.pushPose();
             ms.translate(xNum + (colNumW - nw) / 2f, rowY + (rowH - 9) / 2f, 0);
@@ -559,35 +559,11 @@ public class SessionResultsHud implements IHudComponent {
     }
 
     private static int getPilotNumber(String rawName, int index) {
-        String clean = cleanPilotName(rawName).toUpperCase();
-
-        if (ClientRaceData.pilotNumbers != null) {
-            Integer num = ClientRaceData.pilotNumbers.get(clean);
-            if (num != null) return num;
-            for (Map.Entry<String, Integer> entry : ClientRaceData.pilotNumbers.entrySet()) {
-                if (clean.contains(entry.getKey()) || entry.getKey().contains(clean)) {
-                    return entry.getValue();
-                }
-            }
-        }
-        return index + 1;
+        return PilotIdentityHud.number(rawName, index + 1);
     }
 
     private static int getTeamColor(int number) {
-        switch (number) {
-            case 93: case 63: return 0xFFD00010;
-            case 89: case 72: return 0xFF7A288E;
-            case 79:          return 0xFF0099DD;
-            case 49: case 21: return 0xFFD6E000;
-            case 73: case 54: return 0xFF7E9DB9;
-            case 37: case 33: return 0xFFE85B00;
-            case 20: case 42: return 0xFF0044AA;
-            case 10: case 36: return 0xFFFF5500;
-            default: {
-                int[] palette = { 0xFF7A288E, 0xFFD00010, 0xFF0099DD, 0xFFE85B00, 0xFF0044AA, 0xFFD6E000 };
-                return palette[Math.abs(number) % palette.length];
-            }
-        }
+        return PilotIdentityHud.colour(number);
     }
 
     public static boolean isTimedSession(String session) {

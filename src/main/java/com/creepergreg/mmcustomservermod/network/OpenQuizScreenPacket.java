@@ -1,9 +1,6 @@
 package com.creepergreg.mmcustomservermod.network;
 
-import com.creepergreg.mmcustomservermod.client.gui.QuizScreen;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketBuffer;
-import net.minecraft.util.text.StringTextComponent;
 import net.minecraftforge.fml.network.NetworkEvent;
 
 import java.util.function.Supplier;
@@ -46,13 +43,9 @@ public class OpenQuizScreenPacket {
     public static void handle(OpenQuizScreenPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             // Côté Client : ouverture de l'écran
-            Minecraft.getInstance().setScreen(new QuizScreen(
-                    new StringTextComponent("Défi Quotidien"),
-                    msg.questionId,
-                    msg.question,
-                    msg.options,
-                    msg.reward
-            ));
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.client.network.QuizPacketClientHandler.open(
+                            msg.questionId, msg.question, msg.options, msg.reward));
         });
         ctx.get().setPacketHandled(true);
     }

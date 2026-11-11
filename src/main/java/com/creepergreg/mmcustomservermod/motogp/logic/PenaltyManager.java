@@ -23,6 +23,7 @@ public class PenaltyManager {
 
     /** Award a detected or admin-confirmed jump start: two LLPs. */
     public static void applyJumpStart(ServerPlayerEntity player) {
+        if (player == null || !GPManager.isHudVisible()) return;
         UUID id = player.getUUID();
         pendingLLP.merge(id, 2, Integer::sum);
         lapsSinceLLPReceived.put(id, 0);
@@ -31,6 +32,7 @@ public class PenaltyManager {
     }
 
     public static void addWarning(ServerPlayerEntity player) {
+        if (player == null || !GPManager.isHudVisible()) return;
         UUID id = player.getUUID();
         int w = warnings.merge(id, 1, Integer::sum);
 
@@ -48,6 +50,7 @@ public class PenaltyManager {
     }
 
     public static void addLLP(ServerPlayerEntity player) {
+        if (player == null || !GPManager.isHudVisible()) return;
         UUID id = player.getUUID();
         pendingLLP.merge(id, 1, Integer::sum);
         lapsSinceLLPReceived.put(id, 0);
@@ -55,6 +58,7 @@ public class PenaltyManager {
     }
 
     public static void validateLLP(ServerPlayerEntity player) {
+        if (player == null || !GPManager.isHudVisible()) return;
         UUID id = player.getUUID();
         int currentPending = pendingLLP.getOrDefault(id, 0);
 
@@ -79,6 +83,7 @@ public class PenaltyManager {
      * Appelé par le gestionnaire de course dès qu'un pilote franchit la ligne d'arrivée d'un tour.
      */
     public static void onPlayerCompleteLap(ServerPlayerEntity player) {
+        if (player == null || !GPManager.isHudVisible()) return;
         UUID id = player.getUUID();
         if (pendingLLP.getOrDefault(id, 0) > 0) {
             int laps = lapsSinceLLPReceived.merge(id, 1, Integer::sum);

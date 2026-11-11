@@ -1,7 +1,5 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
-import com.creepergreg.mmcustomservermod.motogp.client.MotoGPSettingsScreen;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
 
@@ -19,8 +17,8 @@ public class PacketOpenMotoGPSettings {
 
     public static void handle(PacketOpenMotoGPSettings msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            // 'setScreen' au lieu de 'displayGuiScreen' en Mojmap
-            Minecraft.getInstance().setScreen(new MotoGPSettingsScreen());
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPSettingsPacketClientHandler.open());
         });
         ctx.get().setPacketHandled(true);
     }

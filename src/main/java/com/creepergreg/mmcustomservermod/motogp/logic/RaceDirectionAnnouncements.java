@@ -9,6 +9,8 @@ public final class RaceDirectionAnnouncements {
     private RaceDirectionAnnouncements() {}
 
     private static void send(String authority, String message, int seconds) {
+        // No television bulletins while /gp hide is active.
+        if (!GPManager.isHudVisible()) return;
         ModNetworkMotoGP.CHANNEL.send(PacketDistributor.ALL.noArg(),
                 new PacketRaceDirectionBanner(authority, message, seconds * 20));
     }
@@ -59,6 +61,6 @@ public final class RaceDirectionAnnouncements {
     }
 
     private static String rider(int number, String riderName) {
-        return "Rider #" + number + " " + (riderName == null ? "" : riderName.trim());
+        return "Rider " + (number > 0 ? "#" + number + " " : "") + (riderName == null ? "" : riderName.trim());
     }
 }

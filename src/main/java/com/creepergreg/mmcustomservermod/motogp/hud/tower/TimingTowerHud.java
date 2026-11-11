@@ -3,6 +3,7 @@ package com.creepergreg.mmcustomservermod.motogp.hud.tower;
 import com.creepergreg.mmcustomservermod.motogp.hud.IHudComponent;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils;
+import com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud;
 import com.creepergreg.mmcustomservermod.motogp.hud.session.SessionBadgeHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
@@ -17,7 +18,6 @@ import net.minecraft.util.text.Style;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class TimingTowerHud implements IHudComponent {
 
@@ -537,7 +537,7 @@ public class TimingTowerHud implements IHudComponent {
         int nx = bx + (w - nw) / 2;
         int ny = by + (h - (int)(font.lineHeight * scale)) / 2;
 
-        int textColor = (teamColor == 0xFFFFFFFF || teamColor == 0xFFD6E000) ? 0xFF000000 : 0xFFFFFFFF;
+        int textColor = PilotIdentityHud.numberTextColour(teamColor);
 
         ms.pushPose();
         ms.translate(nx, ny, 0);
@@ -632,38 +632,11 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     private static int getPilotNumber(String rawName, int index) {
-        if (rawName == null || rawName.isEmpty()) return index + 1;
-        String clean = rawName.replaceAll("^[0-9]+\\s+", "").trim();
-        if (clean.contains("|")) clean = clean.split("\\|")[0].trim();
-
-        if (ClientRaceData.pilotNumbers != null) {
-            Integer num = ClientRaceData.pilotNumbers.get(clean.toUpperCase());
-            if (num != null) return num;
-
-            for (Map.Entry<String, Integer> entry : ClientRaceData.pilotNumbers.entrySet()) {
-                if (clean.toUpperCase().contains(entry.getKey()) || entry.getKey().contains(clean.toUpperCase())) {
-                    return entry.getValue();
-                }
-            }
-        }
-        return index + 1;
+        return PilotIdentityHud.number(rawName, index + 1);
     }
 
     private static int getTeamColor(int number) {
-        switch (number) {
-            case 93: case 63: case 51: return 0xFFD00010;
-            case 37: case 33: case 44: return 0xFFE85B00;
-            case 89: case 72: case 23: return 0xFF7A288E;
-            case 20: case 42: return 0xFF0055B8;
-            case 49: case 21: return 0xFFD6E000;
-            case 73: case 54: return 0xFF7E9DB9;
-            case 5:  case 30: return 0xFFFFFFFF;
-            case 12: case 41: case 25: return 0xFF0099DD;
-            default: {
-                int[] palette = { 0xFFE85B00, 0xFFD00010, 0xFF7A288E, 0xFF0055B8, 0xFFD6E000, 0xFF7E9DB9, 0xFF0099DD };
-                return palette[Math.abs(number) % palette.length];
-            }
-        }
+        return PilotIdentityHud.colour(number);
     }
 
     private static String getPilotStatus(String pilotName) {

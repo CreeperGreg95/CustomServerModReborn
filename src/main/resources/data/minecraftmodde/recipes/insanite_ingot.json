@@ -1,0 +1,19 @@
+
+{
+  "type": "bigreactors:reprocessor",
+  "waste": {
+    "ingredient": {
+      "item": "bigreactors:inanite_ingot"
+    }
+  },
+  "fluid": {
+    "fluid": {
+      "fluid": "bigreactors:rossinite",
+      "count": 5000
+    }
+  },
+  "result": {
+    "item": "bigreactors:insanite_ingot",
+    "count": 1
+  }
+}

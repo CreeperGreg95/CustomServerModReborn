@@ -323,6 +323,19 @@ public class RaceStateManager {
 
     public void setPhase(RacePhase newPhase) {
         RacePhase previousPhase = this.currentPhase;
+        // Reject manually forced starting lights when there is no official active race.
+        // Otherwise the lights finish and retry the rejected RACE transition every tick.
+        if (newPhase == RacePhase.START_SEQUENCE && isRaceSession(GPManager.getCurrentSession())) {
+            RaceDirectionManager direction = RaceDirectionManager.get();
+            if (activeRaceId == null || !direction.matchesRace(this)
+                    || direction.hasOfficialPointsDecision()
+                    || (direction.getDecision() == RaceDirectionManager.Decision.RED_FLAG
+                        && CircuitFlagManager.isRedFlagActive())) {
+                broadcastChatMessage(ServerLifecycleHooks.getCurrentServer(),
+                        "§c[MotoGP] START_SEQUENCE refusee : aucune course valide ou RED FLAG actif. Utilisez /gp start ou /gp race.");
+                return;
+            }
+        }
         // Bloque les /gp phase RACE manuels sur une course terminee ou non initialise.
         // Un vrai debut / restart passe par /gp race, /gp start et les cinq feux.
         if (newPhase == RacePhase.RACE && isRaceSession(GPManager.getCurrentSession())) {
@@ -331,6 +344,16 @@ public class RaceStateManager {
                     || direction.hasOfficialPointsDecision()
                     || (direction.getDecision() == RaceDirectionManager.Decision.RED_FLAG
                         && CircuitFlagManager.isRedFlagActive())) {
+                // When triggered by finished start lights, exit the invalid start
+                // state so the server does not broadcast the same failure each tick.
+                if (previousPhase == RacePhase.START_SEQUENCE) {
+                    this.currentPhase = RacePhase.IDLE;
+                    this.phaseTimeRemaining = 0;
+                    JumpStartDetector.stop();
+                    MinecraftServer failedServer = ServerLifecycleHooks.getCurrentServer();
+                    if (failedServer != null) RaceStartLightingManager.turnOffAllLights(failedServer.overworld());
+                    syncToAll();
+                }
                 broadcastChatMessage(ServerLifecycleHooks.getCurrentServer(),
                         "§c[MotoGP] Phase RACE refusee : course non initialisee, RED FLAG ou decision definitive. "
                                 + "Lancez une nouvelle course avec /gp start ou /gp race.");

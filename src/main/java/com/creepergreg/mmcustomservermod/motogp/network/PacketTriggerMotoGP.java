@@ -1,6 +1,5 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
-import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudOverlay;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
 
@@ -31,7 +30,9 @@ public class PacketTriggerMotoGP {
     public static void handle(PacketTriggerMotoGP msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             // Déclenché uniquement côté client
-            MotoGPHudOverlay.trigger(msg.mClass, msg.gp, msg.session);
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPPacketClientHandler.trigger(
+                            msg.mClass, msg.gp, msg.session));
         });
         ctx.get().setPacketHandled(true);
     }

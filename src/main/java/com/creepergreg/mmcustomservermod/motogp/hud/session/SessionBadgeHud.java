@@ -38,9 +38,6 @@ public class SessionBadgeHud implements IHudComponent {
     private long stateStartTime = 0L;
     private int  exitStartX     = 18;
     private int  lastSeenAnimId = -1;
-    // Une reprise de course peut afficher silencieusement le HUD sans changer
-    // hudAnimationId. Detecter aussi le changement de visibilite.
-    private boolean lastSeenHudVisible = false;
 
     private RacePhase lastSeenPhase = RacePhase.IDLE;
     // A first client sync / map reconnection must never replay LIGHTS OUT.
@@ -121,10 +118,8 @@ public class SessionBadgeHud implements IHudComponent {
 
         long now = System.currentTimeMillis();
 
-        if (ClientRaceData.hudAnimationId != lastSeenAnimId
-                || ClientRaceData.hudVisible != lastSeenHudVisible) {
+        if (ClientRaceData.hudAnimationId != lastSeenAnimId) {
             lastSeenAnimId = ClientRaceData.hudAnimationId;
-            lastSeenHudVisible = ClientRaceData.hudVisible;
             raceStartTimestamp = 0L;
             towerTriggered = false;
 
@@ -333,7 +328,8 @@ public class SessionBadgeHud implements IHudComponent {
         } else if (showLapsToGo) {
             fullTargetHeight = isSprint ? 60 : 66; // Élargi pour loger la barre de progression
         } else if (isSprint) {
-            fullTargetHeight = (int)(22 + (10 * sprintTrans));
+            // The Sprint logo is 20px tall from y+5: a 22px header clips it.
+            fullTargetHeight = 34;
         } else if (hasTimer) {
             fullTargetHeight = isSessionRunning ? 66 : 48;
         } else if (hasSessionText) {

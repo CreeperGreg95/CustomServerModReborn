@@ -59,14 +59,72 @@ public class MotoGPHudManager {
 
         boolean resultsActive = SessionResultsHud.isResultsActive();
 
+        // En pré-départ, seules les informations de procédure doivent être affichées.
+        // Empêche la barre de suivi live (chronos/secteurs) de rester visible
+        // pendant le Sighting Lap et le Warm-up Lap, y compris après un restart.
+        boolean preRaceProcedure =
+                com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData.phase
+                        == com.creepergreg.mmcustomservermod.motogp.logic.RacePhase.SIGHTING_LAP
+                || com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData.phase
+                        == com.creepergreg.mmcustomservermod.motogp.logic.RacePhase.WARMUP_LAP;
+
+        // Chaque famille de HUD garde son point d'ancrage à l'écran.
+        // La matrice est isolée par composant pour ne pas déplacer les autres.
+        float hudScale = com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudScaleSettings.getScale();
+        int guiW = mc.getWindow().getGuiScaledWidth();
+        int guiH = mc.getWindow().getGuiScaledHeight();
         for (IHudComponent component : components) {
             if (resultsActive && !(component instanceof SessionResultsHud) && !(component instanceof WatermarkHud)) {
                 continue;
             }
-
-            if (component.isVisible()) {
-                component.render(ms, mc, font, partialTicks);
+            if (preRaceProcedure && (component instanceof LiveSectorTrackerHud
+                    || component instanceof PilotLiveStatusHud)) {
+                continue;
             }
+            if (!component.isVisible()) continue;
+
+            // SessionResultsHud dessine un écran plein format (fond, bordures et panneaux).
+            // Le mettre à l'échelle autour d'un point d'ancrage découpe son fond et
+            // déplace ses ornements hors des limites de la fenêtre. Sa mise en page
+            // doit toujours rester dans les coordonnées réelles du viewport.
+            if (component instanceof SessionResultsHud) {
+                ms.pushPose();
+                component.render(ms, mc, font, partialTicks);
+                ms.popPose();
+                continue;
+            }
+
+            // Coordonnées des ancrages dans l'espace GUI d'origine.
+            // Haut gauche : session badge et timing tower.
+            // Haut centre : drapeaux, procédure et Race Direction.
+            // Droite centre : pitlane.
+            // Haut droite : suivi chronométrique des secteurs.
+            // Bas centre : carte de suivi du pilote.
+            // Bas droite : watermark (le speedometer a son propre événement).
+            float anchorX = 0f;
+            float anchorY = 0f;
+            if (component instanceof FlagBannerHud || component instanceof ProcedureBannerHud
+                    || component instanceof RaceDirectionBannerHud) {
+                anchorX = guiW / 2f;
+            } else if (component instanceof PitlaneProcedureHud) {
+                anchorX = guiW;
+                anchorY = guiH / 2f;
+            } else if (component instanceof LiveSectorTrackerHud) {
+                anchorX = guiW;
+                anchorY = 0f;
+            } else if (component instanceof PilotLiveStatusHud) {
+                anchorX = guiW / 2f;
+                anchorY = guiH;
+            } else if (component instanceof WatermarkHud) {
+                anchorX = guiW;
+                anchorY = guiH;
+            }
+
+            ms.pushPose();
+            ms.translate(anchorX * (1f - hudScale), anchorY * (1f - hudScale), 0f);
+            ms.scale(hudScale, hudScale, 1f);
+            component.render(ms, mc, font, partialTicks);
+            ms.popPose();
         }
     }
 }

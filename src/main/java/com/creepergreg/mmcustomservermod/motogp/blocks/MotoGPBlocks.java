@@ -1,6 +1,5 @@
 package com.creepergreg.mmcustomservermod.motogp.blocks;
 
-import com.creepergreg.mmcustomservermod.motogp.client.TrackLightItemClientProperties;
 import com.creepergreg.mmcustomservermod.motogp.gui.FlagPanelContainer;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.SectorGateTileEntity;
@@ -13,6 +12,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntityType;
 import net.minecraftforge.common.extensions.IForgeContainerType;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.RegistryObject;
 import net.minecraftforge.registries.DeferredRegister;
@@ -54,6 +54,18 @@ public class MotoGPBlocks {
     public static final RegistryObject<Item> TRACK_LIGHT_ITEM = ITEMS.register("track_light",
             () -> new BlockItem(TRACK_LIGHT.get(), createTrackLightItemProperties()));
 
+    /**
+     * Do not resolve the client-only ISTER (and its superclass) on a dedicated server.
+     * The client bridge is only loaded if the physical distribution is CLIENT.
+     */
+    private static Item.Properties createTrackLightItemProperties() {
+        Item.Properties properties = new Item.Properties()
+                .tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> com.creepergreg.mmcustomservermod.motogp.client.TrackLightItemClientBridge.configure(properties));
+        return properties;
+    }
+
     public static final RegistryObject<TileEntityType<TrackLightTileEntity>> TRACK_LIGHT_TILE = TILE_ENTITIES.register("track_light_tile",
             () -> TileEntityType.Builder.of(TrackLightTileEntity::new, TRACK_LIGHT.get()).build(null));
 
@@ -75,10 +87,4 @@ public class MotoGPBlocks {
     public static final RegistryObject<ContainerType<FlagPanelContainer>> FLAG_PANEL_CONTAINER =
             CONTAINERS.register("flag_panel_container",
                     () -> IForgeContainerType.create(FlagPanelContainer::new));
-    /** Le fournisseur du renderer ne doit pas etre charge sur serveur dedie. */
-    private static Item.Properties createTrackLightItemProperties() {
-        return DistExecutor.unsafeRunForDist(
-                () -> () -> TrackLightItemClientProperties.create(),
-                () -> () -> new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS));
-    }
 }

@@ -1,7 +1,6 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
 import com.creepergreg.mmcustomservermod.motogp.client.MotoGPConfig;
-import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudOverlay;
 import com.creepergreg.mmcustomservermod.network.ModNetwork;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
@@ -31,7 +30,8 @@ public class PacketApplyMotoGPSettings {
                 ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), msg);
             } else {
                 // Reçu par le client -> applique à l'overlay
-                MotoGPHudOverlay.applyConfig(msg.config);
+                net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                        () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.MotoGPSettingsPacketClientHandler.apply(msg.config));
             }
         });
         ctx.get().setPacketHandled(true);

@@ -1,0 +1,33 @@
+
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NCN",
+    "ADA",
+    "WEW"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:nether_star"
+    },
+    "C": {
+      "item": "minecraft:end_crystal"
+    },
+    "A": {
+      "item": "minecraft:ancient_debris"
+    },
+    "D": {
+      "item": "minecraft:dragon_breath"
+    },
+    "W": {
+      "item": "minecraft:wither_skeleton_skull"
+    },
+    "E": {
+      "item": "minecraft:enchanted_golden_apple"
+    }
+  },
+  "result": {
+    "item": "minecraft:dragon_head",
+    "count": 1
+  }
+}

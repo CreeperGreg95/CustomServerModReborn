@@ -74,6 +74,9 @@ public class MMCustomMod {
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 
+        // Enregistrement anticipé et identique client / serveur des paquets.
+        // Doit être terminé avant toute connexion et synchronisation de course.
+        ModNetwork.registerPackets();
         PacketHandler.register();
         ContainerInit.CONTAINERS.register(bus);
         ModTileEntities.TILE_ENTITIES.register(bus);
@@ -112,12 +115,8 @@ public class MMCustomMod {
                         })
         );
 
-        // 2. Commande Blockify (/blockify play, stop...)
-        // Contournement temporaire serveur dédié : BlockifyCommand charge une
-        // classe net.minecraft.client.gui.screen.Screen lors de son enregistrement.
-        // Ne pas enregistrer /blockify tant que BlockifyCommand n’est pas rendu
-        // compatible serveur dédié. /quiz et /gp restent enregistrés.
-        // BlockifyCommand.register(event.getDispatcher());
+        // Blockify : enregistrement Brigadier commun (aucune classe client chargee ici).
+        com.creepergreg.mmcustomservermod.logic.BlockifyCommand.register(event.getDispatcher());
     }
 
     private void clientSetup(final FMLClientSetupEvent event) {

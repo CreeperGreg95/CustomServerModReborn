@@ -26,6 +26,14 @@ public class MotoGPCommand {
     };
 
     public static void register(CommandDispatcher<CommandSource> dispatcher) {
+        // Enregistrement Brigadier : rend /motogphud visible dans les suggestions.
+        // L'ouverture du menu est interceptee localement par ClientChatEvent.
+        dispatcher.register(Commands.literal("motogphud").executes(context -> {
+            context.getSource().sendSuccess(new StringTextComponent(
+                    "§e[MotoGP] Ouvrez le menu HUD via /motogphud ou F8 (sur le client)."), false);
+            return 1;
+        }));
+
         // ════════════════════════════════════════════════════════════════════
         // ── COMMANDE /motogp ────────────────────────────────────────────────
         // ════════════════════════════════════════════════════════════════════

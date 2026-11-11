@@ -1,0 +1,36 @@
+
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NCD",
+    "ABA",
+    "GEG"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:nether_star"
+    },
+    "C": {
+      "item": "minecraft:end_crystal"
+    },
+    "D": {
+      "item": "minecraft:dragon_head"
+    },
+    "A": {
+      "item": "minecraft:ancient_debris"
+    },
+    "B": {
+      "item": "minecraft:glass_bottle"
+    },
+    "G": {
+      "item": "minecraft:ghast_tear"
+    },
+    "E": {
+      "item": "minecraft:ender_eye"
+    }
+  },
+  "result": {
+    "item": "minecraft:dragon_breath",
+    "count": 4
+  }
+}
