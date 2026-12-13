@@ -3,197 +3,143 @@ package com.creepergreg.mmcustomservermod.logic;
 import com.creepergreg.mmcustomservermod.network.ModNetwork;
 import com.creepergreg.mmcustomservermod.network.OpenQuizScreenPacket;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import net.minecraft.entity.item.ItemEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.SoundEvents;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraftforge.fml.network.PacketDistributor;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 public class QuizManager {
 
-    private static final String API_URL = "https://minecraftmodde.creepergreg951.eu/api.php";
-
-    // Votre clé API réelle copiée depuis votre tableau de bord admin :
-    private static final String API_KEY = "675ca511307bf1ecd6df4142308cd3fa7132e6a6";
-
     public static void requestQuiz(ServerPlayerEntity player) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                String playerName = player.getGameProfile().getName();
-                String endpoint = API_URL + "?key=" + API_KEY + "&action=quiz_get&player=" + playerName;
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
 
-                HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setRequestProperty("User-Agent", "Minecraft-Forge-Mod/1.16.5");
+        UUID playerUuid = player.getUUID();
+        String playerName = player.getGameProfile().getName();
 
-                int responseCode = conn.getResponseCode();
+        CompletableFuture.supplyAsync(() -> {
+            Map<String, String> params = new HashMap<>();
+            params.put("player", playerName);
+            return MmsHttpClient.get("quiz_get", params);
+        }).whenComplete((res, throwable) -> server.execute(() -> {
+            ServerPlayerEntity online = server.getPlayerList().getPlayer(playerUuid);
+            if (online == null) return;
 
-                // Lire la réponse (qu'elle soit en succès ou en erreur HTTP)
-                InputStream stream = (responseCode >= 200 && responseCode < 300) ? conn.getInputStream() : conn.getErrorStream();
-                if (stream == null) {
-                    player.sendMessage(new StringTextComponent("§c[MMS Erreur] Aucune réponse du serveur (Code " + responseCode + ")"), player.getUUID());
-                    return;
-                }
-
-                BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
-                }
-                reader.close();
-
-                JsonObject json = new JsonParser().parse(response.toString()).getAsJsonObject();
-
-                // Gestion des erreurs renvoyées par api.php
-                if (responseCode != 200 || (json.has("success") && !json.get("success").getAsBoolean())) {
-                    String errorMsg = json.has("message") ? json.get("message").getAsString() : "Erreur inconnue";
-                    player.sendMessage(new StringTextComponent("§c[MMS] " + errorMsg), player.getUUID());
-                    return;
-                }
-
-                String status = json.get("status").getAsString();
-
-                if ("already_played".equals(status)) {
-                    player.sendMessage(new StringTextComponent("§6[MMS] Tu as déjà fait le quiz aujourd'hui ! Solde : §a" + json.get("emeralds_balance").getAsInt() + " 💎"), player.getUUID());
-                } else if ("ok".equals(status)) {
-                    int qId = json.get("question_id").getAsInt();
-                    String question = json.get("question").getAsString();
-                    int reward = json.get("reward").getAsInt();
-
-                    JsonObject opts = json.getAsJsonObject("options");
-                    String[] options = new String[]{
-                            opts.get("1").getAsString(),
-                            opts.get("2").getAsString(),
-                            opts.get("3").getAsString(),
-                            opts.get("4").getAsString()
-                    };
-
-                    // Envoi du paquet vers le client pour ouvrir le GUI
-                    ModNetwork.CHANNEL.send(
-                            PacketDistributor.PLAYER.with(() -> player),
-                            new OpenQuizScreenPacket(qId, question, options, reward)
-                    );
-                }
-
-            } catch (Exception e) {
-                player.sendMessage(new StringTextComponent("§c[MMS Erreur] Impossible de contacter le site : " + e.getMessage()), player.getUUID());
-                e.printStackTrace();
+            if (throwable != null || res == null || !res.isSuccess()) {
+                String msg = (res != null && !res.getErrorMessage().isEmpty())
+                        ? res.getErrorMessage()
+                        : "Impossible de contacter le serveur de quiz.";
+                online.sendMessage(new StringTextComponent("§c[MMS] " + msg), playerUuid);
+                return;
             }
-        });
+
+            String status = res.getString("status", "");
+            if ("already_played".equals(status)) {
+                int balance = res.getInt("emeralds_balance", 0);
+                online.sendMessage(new StringTextComponent(
+                        "§6[MMS] Tu as déjà fait le quiz aujourd'hui ! Solde web : §a" + balance + " ◈"
+                ), playerUuid);
+                return;
+            }
+
+            if ("ok".equals(status)) {
+                int secondsLeft = res.getInt("seconds_left", 10);
+                if (secondsLeft <= 0) {
+                    online.sendMessage(new StringTextComponent(
+                            "§c[MMS] Le chrono de 10 secondes de la question du jour est déjà écoulé."
+                    ), playerUuid);
+                    return;
+                }
+
+                JsonObject json = res.getJson();
+                if (json == null || !json.has("options") || !json.get("options").isJsonObject()) {
+                    online.sendMessage(new StringTextComponent("§c[MMS] Format de question invalide."), playerUuid);
+                    return;
+                }
+
+                int qId = res.getInt("question_id", 0);
+                String question = res.getString("question", "");
+                int reward = res.getInt("reward", 0);
+                JsonObject opts = json.getAsJsonObject("options");
+                String[] options = new String[]{
+                        opts.has("1") ? opts.get("1").getAsString() : "",
+                        opts.has("2") ? opts.get("2").getAsString() : "",
+                        opts.has("3") ? opts.get("3").getAsString() : "",
+                        opts.has("4") ? opts.get("4").getAsString() : ""
+                };
+
+                ModNetwork.CHANNEL.send(
+                        PacketDistributor.PLAYER.with(() -> online),
+                        new OpenQuizScreenPacket(qId, question, options, reward)
+                );
+            }
+        }));
     }
 
     public static void submitAnswer(ServerPlayerEntity player, int choice, float duration) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                String playerName = player.getGameProfile().getName();
-                String endpoint = API_URL + "?key=" + API_KEY + "&action=quiz_submit&player="
-                        + playerName + "&choice=" + choice + "&duration=" + duration;
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
 
-                HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-                conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", "Minecraft-Forge-Mod/1.16.5");
+        UUID playerUuid = player.getUUID();
+        String playerName = player.getGameProfile().getName();
 
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) response.append(line);
-                reader.close();
+        JsonObject body = new JsonObject();
+        body.addProperty("player", playerName);
+        body.addProperty("choice", choice);
+        body.addProperty("duration", duration);
 
-                JsonObject json = new JsonParser().parse(response.toString()).getAsJsonObject();
-                boolean correct = json.has("correct") && json.get("correct").getAsBoolean();
+        CompletableFuture.supplyAsync(() -> MmsHttpClient.post("quiz_submit", body))
+                .whenComplete((res, throwable) -> server.execute(() -> {
+                    ServerPlayerEntity online = server.getPlayerList().getPlayer(playerUuid);
+                    if (online == null) return;
 
-                player.getServer().execute(() -> {
+                    if (throwable != null || res == null || !res.isSuccess()) {
+                        String msg = (res != null && !res.getErrorMessage().isEmpty())
+                                ? res.getErrorMessage()
+                                : "Erreur lors de l'envoi de votre réponse.";
+                        online.sendMessage(new StringTextComponent("§c[MMS] " + msg), playerUuid);
+                        return;
+                    }
+
+                    boolean correct = res.getBoolean("correct", false);
                     if (correct) {
-                        int reward = json.get("reward").getAsInt();
+                        int reward = res.getInt("reward", 0);
+                        int xp = res.getInt("xp_earned", res.getInt("xp", 0));
 
-                        // Émeraudes physiques données au joueur
-                        ItemStack emeraldStack = new ItemStack(Items.EMERALD, reward);
-                        boolean added = player.inventory.add(emeraldStack);
-
-                        if (!added || !emeraldStack.isEmpty()) {
-                            ItemEntity drop = new ItemEntity(player.level, player.getX(), player.getY() + 0.5, player.getZ(), emeraldStack);
-                            player.level.addFreshEntity(drop);
-                        }
-
-                        player.level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        online.level.playSound(null, online.getX(), online.getY(), online.getZ(),
                                 SoundEvents.PLAYER_LEVELUP, SoundCategory.PLAYERS, 1.0f, 1.0f);
 
-                        player.sendMessage(new StringTextComponent("§a§l[MMS] Bonne réponse ! §e+" + reward + " Émeraudes ajoutées 💎"), player.getUUID());
-                    } else {
-                        boolean timeout = json.has("timeout") && json.get("timeout").getAsBoolean();
-                        String rightAnswer = json.has("correct_answer") ? json.get("correct_answer").getAsString() : "";
+                        String xpPart = xp > 0 ? " & §b+" + xp + " XP" : "";
+                        online.sendMessage(new StringTextComponent(
+                                "§a§l[MMS] Bonne réponse ! §e+" + reward + " ◈" + xpPart + " §acréditées sur votre portefeuille web !"
+                        ), playerUuid);
 
-                        player.level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        EmeraldWalletManager.checkPendingEmeralds(online, false);
+                    } else {
+                        boolean timeout = res.getBoolean("timeout", false);
+                        String rightAnswer = res.getString("correct_answer", "");
+
+                        online.level.playSound(null, online.getX(), online.getY(), online.getZ(),
                                 SoundEvents.VILLAGER_NO, SoundCategory.PLAYERS, 1.0f, 1.0f);
 
+                        String suffix = rightAnswer.isEmpty() ? "" : " §7La bonne réponse était : §f" + rightAnswer;
                         if (timeout) {
-                            player.sendMessage(new StringTextComponent("§c§l[MMS] Temps écoulé (10s) ! §7La réponse était : §f" + rightAnswer), player.getUUID());
+                            online.sendMessage(new StringTextComponent("§c§l[MMS] Temps écoulé (10s) !" + suffix), playerUuid);
                         } else {
-                            player.sendMessage(new StringTextComponent("§c§l[MMS] Mauvaise réponse ! §7La bonne réponse était : §f" + rightAnswer), player.getUUID());
+                            online.sendMessage(new StringTextComponent("§c§l[MMS] Mauvaise réponse !" + suffix), playerUuid);
                         }
                     }
-                });
-
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        });
+                }));
     }
 
-    /**
-     * Vérifie et donne les émeraudes en attente lors de la connexion du joueur
-     */
     public static void checkPendingEmeralds(ServerPlayerEntity player) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                String endpoint = API_URL + "?key=" + API_KEY + "&action=claim_emeralds&player=" + player.getGameProfile().getName();
-                HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(5000);
-
-                if (conn.getResponseCode() == 200) {
-                    JsonObject json = new JsonParser().parse(new InputStreamReader(conn.getInputStream())).getAsJsonObject();
-                    int emeraldsToGive = json.get("emeralds_to_give").getAsInt();
-
-                    if (emeraldsToGive > 0) {
-                        player.getServer().execute(() -> {
-                            // 1. Déposer les émeraudes dans l'inventaire
-                            ItemStack stack = new ItemStack(Items.EMERALD, emeraldsToGive);
-                            boolean added = player.inventory.add(stack);
-
-                            if (!added || !stack.isEmpty()) {
-                                ItemEntity drop = new ItemEntity(player.level, player.getX(), player.getY() + 0.5, player.getZ(), stack);
-                                player.level.addFreshEntity(drop);
-                            }
-
-                            // 2. Jouer le son de niveau
-                            player.level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                                    SoundEvents.PLAYER_LEVELUP, SoundCategory.PLAYERS, 1.0f, 1.0f);
-
-                            // 3. Message de livraison dans le chat
-                            player.sendMessage(new StringTextComponent("§a§l[MMS] §e+" + emeraldsToGive + " Émeraudes §arécupérées de votre quiz web ! Bon jeu 💎"), player.getUUID());
-                        });
-                    }
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        });
+        EmeraldWalletManager.checkPendingEmeralds(player, false);
     }
-
 }

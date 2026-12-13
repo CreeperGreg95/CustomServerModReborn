@@ -136,4 +136,6 @@ public class PanneauDirectionTileEntity extends TileEntity {
     public void setCustomArrowType(int type) { this.customArrowType = type; }
     public float getCustomArrowAngle() { return customArrowAngle; }
     public void setCustomArrowAngle(float angle) { this.customArrowAngle = angle; }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

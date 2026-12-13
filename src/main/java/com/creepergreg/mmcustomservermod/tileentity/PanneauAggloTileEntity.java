@@ -112,4 +112,6 @@ public class PanneauAggloTileEntity extends TileEntity {
     public AxisAlignedBB getRenderBoundingBox() {
         return INFINITE_EXTENT_AABB;
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

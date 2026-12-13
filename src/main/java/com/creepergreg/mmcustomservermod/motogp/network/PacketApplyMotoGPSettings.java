@@ -26,6 +26,10 @@ public class PacketApplyMotoGPSettings {
     public static void handle(PacketApplyMotoGPSettings msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             if (ctx.get().getDirection().getReceptionSide().isServer()) {
+                if (ctx.get().getSender() == null || !ctx.get().getSender().hasPermissions(2)) return;
+                if (!com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.validPlanning(msg.config.category,msg.config.gpName,msg.config.laps,msg.config.startsInSeconds,120)) return;
+                com.creepergreg.mmcustomservermod.motogp.logic.GPManager.setAll(msg.config.category, msg.config.session, msg.config.gpName);
+                com.creepergreg.mmcustomservermod.motogp.data.GPData.markDirty(ctx.get().getSender().getLevel());
                 // Reçu par le serveur -> renvoie à TOUS les clients connectés
                 ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), msg);
             } else {

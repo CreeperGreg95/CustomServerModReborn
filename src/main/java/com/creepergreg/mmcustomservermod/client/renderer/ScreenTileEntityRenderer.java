@@ -1,5 +1,7 @@
 package com.creepergreg.mmcustomservermod.client.renderer;
 
+import com.creepergreg.mmcustomservermod.broadcast.client.CameraRenderManager;
+import com.creepergreg.mmcustomservermod.broadcast.client.OfflineScreenManager;
 import com.creepergreg.mmcustomservermod.client.OnlineImageManager;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -24,7 +26,6 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
         super(dispatcher);
     }
 
-    // Permet d'ignorer les limites de distance standard du frustum culling
     @Override
     public boolean shouldRenderOffScreen(ScreenTileEntity te) {
         return true;
@@ -32,17 +33,45 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
 
     @Override
     public void render(ScreenTileEntity te, float partialTicks, MatrixStack matrixStack, IRenderTypeBuffer buffer, int combinedLight, int combinedOverlay) {
-        String url = te.getImageUrl();
-        if (url == null || url.isEmpty()) return;
+        if (!CameraRenderManager.isRenderingCamera) {
+            te.lastRenderedFrame = ScreenFallbackRenderer.currentFrame;
+        }
+        renderScreenGeometry(te, matrixStack, buffer, combinedLight);
+    }
 
-        if (te.isPrivate()) {
+    public static void renderScreenGeometry(ScreenTileEntity te, MatrixStack matrixStack, IRenderTypeBuffer buffer, int combinedLight) {
+        boolean isBroadcast = te.isBroadcastMode() && te.getBroadcastCircuitId() != null && !te.getBroadcastCircuitId().isEmpty();
+        String url = te.getImageUrl();
+
+        if (!isBroadcast && (url == null || url.isEmpty())) return;
+
+        if (!isBroadcast && te.isPrivate()) {
             ClientPlayerEntity player = Minecraft.getInstance().player;
             if (player == null || !player.getGameProfile().getName().equalsIgnoreCase(te.getAuthor())) {
                 return;
             }
         }
 
-        ResourceLocation imageTexture = OnlineImageManager.getOrLoadTexture(url);
+        ResourceLocation displayTexture = null;
+        boolean isOffline = false;
+
+        if (isBroadcast) {
+            boolean hasCameras = CameraRenderManager.hasActiveCameras(te.getBroadcastCircuitId());
+
+            if (!hasCameras) {
+                displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
+                isOffline = true;
+            } else {
+                if (!CameraRenderManager.isRenderingCamera) {
+                    CameraRenderManager.markCircuitVisible(te.getBroadcastCircuitId());
+                    displayTexture = CameraRenderManager.getBroadcastTexture(te.getBroadcastCircuitId());
+                } else {
+                    displayTexture = FRAME_TEXTURE;
+                }
+            }
+        } else {
+            displayTexture = OnlineImageManager.getOrLoadTexture(url);
+        }
 
         Direction facing = te.getBlockState().getValue(HorizontalBlock.FACING);
         float width = te.getDisplayWidth();
@@ -69,50 +98,49 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
         float frontZ = 0.0F;
         float backZ = -thickness;
 
-        // Dos
         addQuad(frameBuilder, matrixStack, maxX, minY, backZ, minX, minY, backZ, minX, maxY, backZ, maxX, maxY, backZ, 0, 0, -1, combinedLight, maxX - minX, maxY - minY);
-        // Haut
         addQuad(frameBuilder, matrixStack, minX, maxY, frontZ, maxX, maxY, frontZ, maxX, maxY, backZ, minX, maxY, backZ, 0, 1, 0, combinedLight, maxX - minX, thickness);
-        // Bas
         addQuad(frameBuilder, matrixStack, minX, minY, backZ, maxX, minY, backZ, maxX, minY, frontZ, minX, minY, frontZ, 0, -1, 0, combinedLight, maxX - minX, thickness);
-        // Gauche
         addQuad(frameBuilder, matrixStack, minX, minY, backZ, minX, minY, frontZ, minX, maxY, frontZ, minX, maxY, backZ, -1, 0, 0, combinedLight, thickness, maxY - minY);
-        // Droite
         addQuad(frameBuilder, matrixStack, maxX, minY, frontZ, maxX, minY, backZ, maxX, maxY, backZ, maxX, maxY, frontZ, 1, 0, 0, combinedLight, thickness, maxY - minY);
 
-        // Bordures avant
         addQuad(frameBuilder, matrixStack, minX, minY, frontZ, maxX, minY, frontZ, maxX, 0.0F, frontZ, minX, 0.0F, frontZ, 0, 0, 1, combinedLight, maxX - minX, border);
         addQuad(frameBuilder, matrixStack, minX, height, frontZ, maxX, height, frontZ, maxX, maxY, frontZ, minX, maxY, frontZ, 0, 0, 1, combinedLight, maxX - minX, border);
         addQuad(frameBuilder, matrixStack, minX, 0.0F, frontZ, 0.0F, 0.0F, frontZ, 0.0F, height, frontZ, minX, height, frontZ, 0, 0, 1, combinedLight, border, height);
         addQuad(frameBuilder, matrixStack, width, 0.0F, frontZ, maxX, 0.0F, frontZ, maxX, height, frontZ, width, height, frontZ, 0, 0, 1, combinedLight, border, height);
 
-        // 2. IMAGE HD
-        if (imageTexture != null) {
-            IVertexBuilder screenBuilder = buffer.getBuffer(RenderType.entityCutout(imageTexture));
+        // 2. IMAGE HD, LIVE 3D OU SESSION BADGE 2D INCLUS DANS LE FBO
+        if (displayTexture != null) {
+            IVertexBuilder screenBuilder = buffer.getBuffer(RenderType.entitySolid(displayTexture));
             float screenZ = frontZ + 0.001F;
 
-            addVertex(screenBuilder, matrixStack, 0.0F,  0.0F,   screenZ, 0.0F, 1.0F, 0, 0, 1, FULL_BRIGHT);
-            addVertex(screenBuilder, matrixStack, width, 0.0F,   screenZ, 1.0F, 1.0F, 0, 0, 1, FULL_BRIGHT);
-            addVertex(screenBuilder, matrixStack, width, height, screenZ, 1.0F, 0.0F, 0, 0, 1, FULL_BRIGHT);
-            addVertex(screenBuilder, matrixStack, 0.0F,  height, screenZ, 0.0F, 0.0F, 0, 0, 1, FULL_BRIGHT);
+            // Comme le FBO gère désormais la 3D et le badge 2D à l'endroit, l'inversion V s'applique à tout le flux de la caméra
+            boolean invertV = isBroadcast && !CameraRenderManager.isRenderingCamera;
+            float vBottom = invertV ? 0.0F : 1.0F;
+            float vTop = invertV ? 1.0F : 0.0F;
+
+            addVertex(screenBuilder, matrixStack, 0.0F,  0.0F,   screenZ, 0.0F, vBottom, 0, 0, 1, FULL_BRIGHT);
+            addVertex(screenBuilder, matrixStack, width, 0.0F,   screenZ, 1.0F, vBottom, 0, 0, 1, FULL_BRIGHT);
+            addVertex(screenBuilder, matrixStack, width, height, screenZ, 1.0F, vTop,    0, 0, 1, FULL_BRIGHT);
+            addVertex(screenBuilder, matrixStack, 0.0F,  height, screenZ, 0.0F, vTop,    0, 0, 1, FULL_BRIGHT);
         }
 
         matrixStack.popPose();
     }
 
-    private void addQuad(IVertexBuilder builder, MatrixStack matrixStack,
-                         float x1, float y1, float z1,
-                         float x2, float y2, float z2,
-                         float x3, float y3, float z3,
-                         float x4, float y4, float z4,
-                         float nx, float ny, float nz, int light, float uMax, float vMax) {
+    private static void addQuad(IVertexBuilder builder, MatrixStack matrixStack,
+                                float x1, float y1, float z1,
+                                float x2, float y2, float z2,
+                                float x3, float y3, float z3,
+                                float x4, float y4, float z4,
+                                float nx, float ny, float nz, int light, float uMax, float vMax) {
         addVertex(builder, matrixStack, x1, y1, z1, 0.0F, vMax, nx, ny, nz, light);
         addVertex(builder, matrixStack, x2, y2, z2, uMax, vMax, nx, ny, nz, light);
         addVertex(builder, matrixStack, x3, y3, z3, uMax, 0.0F, nx, ny, nz, light);
         addVertex(builder, matrixStack, x4, y4, z4, 0.0F, 0.0F, nx, ny, nz, light);
     }
 
-    private void addVertex(IVertexBuilder builder, MatrixStack matrixStack, float x, float y, float z, float u, float v, float nx, float ny, float nz, int light) {
+    private static void addVertex(IVertexBuilder builder, MatrixStack matrixStack, float x, float y, float z, float u, float v, float nx, float ny, float nz, int light) {
         builder.vertex(matrixStack.last().pose(), x, y, z)
                 .color(255, 255, 255, 255)
                 .uv(u, v)

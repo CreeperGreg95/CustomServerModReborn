@@ -26,6 +26,17 @@ public class GPData extends WorldSavedData {
 
     @Override
     public void load(CompoundNBT tag) {
+        com.creepergreg.mmcustomservermod.motogp.logic.BroadcastPresentation.colours().clear();
+        CompoundNBT palette = tag.getCompound("NumberColours");
+        for (String key : palette.getAllKeys()) {
+            try { com.creepergreg.mmcustomservermod.motogp.logic.BroadcastPresentation.colours().put(Integer.parseInt(key), palette.getInt(key)); }
+            catch (NumberFormatException ignored) {}
+        }
+        java.util.Set<UUID> participants = new java.util.HashSet<>();
+        ListNBT participantTags = tag.getList("Participants", 8);
+        for(int i=0;i<participantTags.size();i++) try { participants.add(UUID.fromString(participantTags.getString(i))); } catch(IllegalArgumentException ignored) {}
+        GPManager.restoreParticipants(participants);
+        com.creepergreg.mmcustomservermod.motogp.logic.RaceSafetyManager.load(tag.getCompound("RaceSafety"));
         ListNBT list = tag.getList("GPs", 8);
         GPManager.getCreatedGPs().clear();
         for (int i = 0; i < list.size(); i++) {
@@ -37,7 +48,7 @@ public class GPData extends WorldSavedData {
         if (tag.contains("Hashtag"))  GPManager.setHashtagSilent(tag.getString("Hashtag"));
         if (tag.contains("HudVisible")) GPManager.setHudVisibleSilent(tag.getBoolean("HudVisible"));
 
-        // 3. Numéros personnalisés des pilotes (chargement silencieux sans réseau)
+        // 3. NumÃ©ros personnalisÃ©s des pilotes (chargement silencieux sans rÃ©seau)
         if (tag.contains("CustomNumbers")) {
             CompoundNBT numTag = tag.getCompound("CustomNumbers");
             for (String pilot : numTag.getAllKeys()) {
@@ -114,6 +125,13 @@ public class GPData extends WorldSavedData {
 
     @Override
     public CompoundNBT save(CompoundNBT tag) {
+        CompoundNBT palette = new CompoundNBT();
+        com.creepergreg.mmcustomservermod.motogp.logic.BroadcastPresentation.colours().forEach((n,c) -> palette.putInt(Integer.toString(n), c));
+        tag.put("NumberColours", palette);
+        ListNBT participants = new ListNBT();
+        for(UUID id : GPManager.participants()) participants.add(StringNBT.valueOf(id.toString()));
+        tag.put("Participants", participants);
+        tag.put("RaceSafety",com.creepergreg.mmcustomservermod.motogp.logic.RaceSafetyManager.save());
         ListNBT list = new ListNBT();
         for (String s : GPManager.getCreatedGPs()) {
             list.add(StringNBT.valueOf(s));

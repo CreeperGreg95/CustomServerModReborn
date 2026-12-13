@@ -23,7 +23,11 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
     private int blinkTicks = 0;
 
     public FlagPanelTileEntity() {
-        super(MotoGPBlocks.FLAG_PANEL_TILE.get());
+        this(MotoGPBlocks.FLAG_PANEL_TILE.get());
+    }
+
+    protected FlagPanelTileEntity(net.minecraft.tileentity.TileEntityType<?> type) {
+        super(type);
     }
 
     @Override
@@ -71,7 +75,7 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && !level.isClientSide) {
+        if (managesCircuit() && level != null && !level.isClientSide) {
             // Enregistrement propre dans le manager
             CircuitFlagManager.registerPanel(this.circuitId, this.worldPosition);
 
@@ -87,7 +91,7 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && !level.isClientSide) {
+        if (managesCircuit() && level != null && !level.isClientSide) {
             CircuitFlagManager.unregisterPanel(this.circuitId, this.worldPosition);
         }
     }
@@ -107,6 +111,8 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
     public void onDataPacket(NetworkManager net, SUpdateTileEntityPacket pkt) {
         load(getBlockState(), pkt.getTag());
     }
+
+    protected boolean managesCircuit() { return true; }
 
     public FlagState getFlagState() { return flagState; }
     public float getMastHeight() { return mastHeight; }
@@ -132,7 +138,7 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
     public void setCircuitId(String id) {
         String newId = (id != null && !id.trim().isEmpty()) ? id.trim() : "Default";
 
-        if (level != null && !level.isClientSide) {
+        if (managesCircuit() && level != null && !level.isClientSide) {
             CircuitFlagManager.unregisterPanel(this.circuitId, this.worldPosition);
             CircuitFlagManager.registerPanel(newId, this.worldPosition);
         }
@@ -149,4 +155,6 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
             }
         }
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

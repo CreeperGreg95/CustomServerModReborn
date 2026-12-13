@@ -1,0 +1,12 @@
+{
+  "type": "mekanism:enriching",
+  "input": {
+    "ingredient": {
+      "item": "biggerreactors:cyanite_ingot"
+    }
+  },
+  "output": {
+    "item": "bigreactors:cyanite_ingot",
+    "count": 1
+  }
+}

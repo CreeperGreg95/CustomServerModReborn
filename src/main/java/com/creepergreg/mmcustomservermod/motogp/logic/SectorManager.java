@@ -4,6 +4,7 @@ import com.creepergreg.mmcustomservermod.motogp.data.GPData;
 import com.creepergreg.mmcustomservermod.motogp.network.PacketSectorUpdate;
 import com.creepergreg.mmcustomservermod.network.ModNetwork;
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.world.server.ServerWorld;
 import net.minecraftforge.fml.network.PacketDistributor;
@@ -57,6 +58,7 @@ public class SectorManager {
         // Un FINISH déjà consommé ne peut pas lancer de nouveau tour.
         if (expectedSector.getOrDefault(uuid, 0) == TOTAL_SECTORS + 1) return false;
 
+        if (!com.creepergreg.mmcustomservermod.motogp.logic.RaceSafetyManager.eligible(player.getUUID())) return false;
         GPManager.registerPilot(player);
 
         if (!isExit) {
@@ -89,9 +91,12 @@ public class SectorManager {
         expectedSector.put(uuid, sectorId + 1);
         completedSectorsThisLap.computeIfAbsent(uuid, k -> new HashSet<>()).add(sectorId);
 
-        boolean isSessionBest = !sessionSectorBests.containsKey(sectorId) || duration < sessionSectorBests.get(sectorId);
+        Long prevSessionBest = sessionSectorBests.get(sectorId);
         Map<Integer, Long> pBests = sectorBests.computeIfAbsent(uuid, k -> new HashMap<>());
-        boolean isPersonalBest = !pBests.containsKey(sectorId) || duration < pBests.get(sectorId);
+        Long prevPersonalBest = pBests.get(sectorId);
+
+        boolean isSessionBest = prevSessionBest == null || duration < prevSessionBest;
+        boolean isPersonalBest = prevPersonalBest == null || duration < prevPersonalBest;
 
         int color;
         String deltaStr;
@@ -100,16 +105,24 @@ public class SectorManager {
             sessionSectorBests.put(sectorId, duration);
             pBests.put(sectorId, duration);
             color = 0xFFE2001A;
-            deltaStr = "-0.000";
+            if (prevSessionBest == null) {
+                deltaStr = "";
+            } else {
+                long diff = duration - prevSessionBest;
+                deltaStr = formatDelta(diff);
+            }
         } else if (isPersonalBest) {
-            long diff = pBests.containsKey(sectorId) ? (duration - pBests.get(sectorId)) : 0;
             pBests.put(sectorId, duration);
             color = 0xFFFF6600;
-            deltaStr = "-" + String.format(Locale.US, "%.3f", Math.abs(diff) / 1000.0);
+            if (prevPersonalBest != null) {
+                deltaStr = formatDelta(duration - prevPersonalBest);
+            } else {
+                deltaStr = formatDelta(duration - prevSessionBest);
+            }
         } else {
-            long diff = duration - pBests.get(sectorId);
+            long diff = duration - prevPersonalBest;
             color = 0xFF777777;
-            deltaStr = "+" + String.format(Locale.US, "%.3f", diff / 1000.0);
+            deltaStr = formatDelta(diff);
         }
 
         int[] colors = playerCurrentSectorColors.computeIfAbsent(uuid, k -> new int[]{ 0xFF555555, 0xFF555555, 0xFF555555, 0xFF555555 });
@@ -121,7 +134,8 @@ public class SectorManager {
         ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new PacketSectorUpdate(sectorId - 1, color, start, deltaStr));
 
-        player.sendMessage(new StringTextComponent("§e[Secteur " + sectorId + "/4] §f" + formatTime(duration) + " " + deltaStr), uuid);
+        String chatSuffix = deltaStr.isEmpty() ? "" : " " + deltaStr;
+        player.sendMessage(new StringTextComponent("§e[Secteur " + sectorId + "/4] §f" + formatTime(duration) + chatSuffix), uuid);
 
         RaceStateManager.INSTANCE.onPlayerSectorCompleted(player, sectorId, now);
 
@@ -129,6 +143,14 @@ public class SectorManager {
             finishLap(player, now);
         }
         return true;
+    }
+
+    private static String formatDelta(long diffMs) {
+        if (diffMs == 0L) {
+            return "+0.000";
+        }
+        String sign = diffMs < 0L ? "-" : "+";
+        return sign + String.format(Locale.US, "%.3f", Math.abs(diffMs) / 1000.0);
     }
 
     private static void finishLap(ServerPlayerEntity player, long now) {
@@ -169,7 +191,11 @@ public class SectorManager {
         String deltaChat = "";
         if (previousPB != Long.MAX_VALUE) {
             long diff = totalTime - previousPB;
-            deltaChat = (diff <= 0 ? " §a-" : " §c+") + String.format(Locale.US, "%.3f", Math.abs(diff) / 1000.0);
+            if (diff == 0L) {
+                deltaChat = " §e+0.000";
+            } else {
+                deltaChat = (diff < 0L ? " §a-" : " §c+") + String.format(Locale.US, "%.3f", Math.abs(diff) / 1000.0);
+            }
         }
 
         player.sendMessage(new StringTextComponent("§6[TOUR COMPLET] §fTemps : §e" + formattedLap + deltaChat), uuid);
@@ -208,6 +234,21 @@ public class SectorManager {
                 new PacketSectorUpdate(-1, 0, now, ""));
         if (announce) {
             player.sendMessage(new StringTextComponent("§b[MotoGP] Tour lancé ! Chronométrage en cours..."), uuid);
+        }
+    }
+
+    public static void cancelAllActiveLapsOnRedFlag(MinecraftServer server) {
+        if (lapStartTime.isEmpty()) return;
+        Set<UUID> active = new HashSet<>(lapStartTime.keySet());
+        for (UUID uuid : active) {
+            resetPlayerLap(uuid);
+            if (server != null && server.getPlayerList() != null) {
+                ServerPlayerEntity p = server.getPlayerList().getPlayer(uuid);
+                if (p != null) {
+                    ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p),
+                            new PacketSectorUpdate(-1, 0, 0, "LAP CANCELLED"));
+                }
+            }
         }
     }
 

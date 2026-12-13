@@ -27,11 +27,11 @@ public class ModNetworkMotoGP {
 
     public static synchronized void register() {
         if (packetsRegistered) return;
-        CHANNEL.registerMessage(nextID(), SetMastHeightPacket.class, SetMastHeightPacket::encode, SetMastHeightPacket::decode, SetMastHeightPacket::handle);
-        CHANNEL.registerMessage(nextID(), PacketTriggerResults.class, PacketTriggerResults::encode, PacketTriggerResults::decode, PacketTriggerResults::handle);
-        CHANNEL.registerMessage(nextID(), SetFlagStatePacket.class, SetFlagStatePacket::encode, SetFlagStatePacket::decode, SetFlagStatePacket::handle);
-        CHANNEL.registerMessage(nextID(), SetCircuitIdPacket.class, SetCircuitIdPacket::encode, SetCircuitIdPacket::decode, SetCircuitIdPacket::handle);
-        CHANNEL.registerMessage(nextID(), PacketRaceDirectionBanner.class, PacketRaceDirectionBanner::encode, PacketRaceDirectionBanner::decode, PacketRaceDirectionBanner::handle);
+        CHANNEL.registerMessage(nextID(), SetMastHeightPacket.class, SetMastHeightPacket::encode, SetMastHeightPacket::decode, SetMastHeightPacket::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextID(), PacketTriggerResults.class, PacketTriggerResults::encode, PacketTriggerResults::decode, PacketTriggerResults::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextID(), SetFlagStatePacket.class, SetFlagStatePacket::encode, SetFlagStatePacket::decode, SetFlagStatePacket::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextID(), SetCircuitIdPacket.class, SetCircuitIdPacket::encode, SetCircuitIdPacket::decode, SetCircuitIdPacket::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextID(), PacketRaceDirectionBanner.class, PacketRaceDirectionBanner::encode, PacketRaceDirectionBanner::decode, PacketRaceDirectionBanner::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT));
         packetsRegistered = true;
         LOGGER.info("[MotoGP] {} paquets enregistres sur minecraftmodde:motogp", ID);
     }

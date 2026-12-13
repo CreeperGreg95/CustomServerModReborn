@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.creepergreg.mmcustomservermod.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "minecraftmodde.refmap.json",
+  "client": [
+    "MixinMainWindow"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

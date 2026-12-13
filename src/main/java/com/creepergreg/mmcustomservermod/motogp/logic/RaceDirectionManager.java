@@ -19,6 +19,7 @@ public final class RaceDirectionManager {
     public static RaceDirectionManager get() { return INSTANCE; }
     private UUID activeRaceId;
     private int originalDistance;
+    private int segmentDistance;
     private int completedBeforeSegment;
     private int interruptedCompleted;
     private int segmentLeaderLaps;
@@ -43,6 +44,7 @@ public final class RaceDirectionManager {
     public void newRace(int laps, ServerWorld world, UUID raceId) {
         activeRaceId = raceId;
         originalDistance = Math.max(1, laps);
+        segmentDistance = Math.max(1, laps);
         completedBeforeSegment = 0;
         interruptedCompleted = 0;
         segmentLeaderLaps = 0;
@@ -68,6 +70,7 @@ public final class RaceDirectionManager {
     public void clearForSetup(ServerWorld world) {
         activeRaceId = null;
         originalDistance = 0;
+        segmentDistance = 0;
         completedBeforeSegment = 0;
         interruptedCompleted = 0;
         segmentLeaderLaps = 0;
@@ -207,7 +210,8 @@ public final class RaceDirectionManager {
         if (originalDistance <= 0) originalDistance = Math.max(1, race.getTotalLaps());
         frozenLaps.clear();
         frozenLaps.putAll(race.getLapsCompletedMap());
-        segmentLeaderLaps = frozenLaps.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        segmentLeaderLaps = Math.max(0, race.getTotalLaps() - race.getLapsRemaining());
+        segmentDistance = race.getTotalLaps();
         interruptedCompleted = Math.min(originalDistance, completedBeforeSegment + segmentLeaderLaps);
         frozenGrid.clear();
         frozenLaps.entrySet().stream()
@@ -221,13 +225,16 @@ public final class RaceDirectionManager {
     }
 
     // These methods report AVAILABLE ACTIONS, not historical threshold conditions.
-    public boolean canRestart() { return decision == Decision.RED_FLAG && interruptionCaptured
-            && (long) interruptedCompleted * 4 < (long) originalDistance * 3; }
-    public boolean canCancel() { return decision == Decision.RED_FLAG && interruptionCaptured
-            && (long) interruptedCompleted * 3 >= (long) originalDistance * 2
-            && (long) interruptedCompleted * 4 < (long) originalDistance * 3; }
-    public boolean mustFinish() { return decision == Decision.RED_FLAG && interruptionCaptured
-            && (long) interruptedCompleted * 4 >= (long) originalDistance * 3; }
+    public int getSegmentDistance() { return segmentDistance > 0 ? segmentDistance : Math.max(1,RaceStateManager.INSTANCE.getTotalLaps()); }
+    public int getSegmentCompleted() { return interruptionCaptured ? segmentLeaderLaps : Math.max(0,RaceStateManager.INSTANCE.getTotalLaps()-RaceStateManager.INSTANCE.getLapsRemaining()); }
+    public boolean canRestart() { return decision==Decision.RED_FLAG && interruptionCaptured && RaceSafetyRules.canRestart(getSegmentCompleted(),getSegmentDistance()); }
+    public boolean canCancel() { return decision==Decision.RED_FLAG && interruptionCaptured && RaceSafetyRules.halfPoints(getSegmentCompleted(),getSegmentDistance()); }
+    public boolean mustFinish() { return decision==Decision.RED_FLAG && interruptionCaptured && RaceSafetyRules.mustFinish(getSegmentCompleted(),getSegmentDistance()); }
+    public void configureSegment(int laps,ServerWorld world) {
+        segmentDistance=laps;
+        if(completedBeforeSegment==0 && lightsOutCount==0) originalDistance=laps;
+        dirty(world);
+    }
 
     /** Cumulative completed FULL laps: an interruption freezes the official value. */
     public int getCurrentCompleted(RaceStateManager race) {
@@ -264,9 +271,10 @@ public final class RaceDirectionManager {
 
     public boolean approveRestart(RaceStateManager race, int laps, Grid grid, ServerWorld world) {
         if (!matchesRace(race) || !canRestart() || laps < 1 || grid == null
-                || laps > originalDistance - interruptedCompleted) return false;
+                || laps > Math.max(0, getSegmentDistance() - getSegmentCompleted())) return false;
         // We add only the completed laps of the interrupted segment, not its planned length.
         completedBeforeSegment = interruptedCompleted;
+        segmentDistance = laps;
         interruptionCaptured = false;
         decision = Decision.RESTART_PREPARED;
         pointsMultiplier = 0.0D;
@@ -295,6 +303,7 @@ public final class RaceDirectionManager {
         CompoundNBT tag = new CompoundNBT();
         if (activeRaceId != null) tag.putString("RaceId", activeRaceId.toString());
         tag.putInt("OriginalDistance", originalDistance);
+        tag.putInt("SegmentDistance",segmentDistance);
         tag.putInt("CompletedBeforeSegment", completedBeforeSegment);
         tag.putInt("InterruptedCompleted", interruptedCompleted);
         tag.putInt("SegmentLeaderLaps", segmentLeaderLaps);
@@ -319,6 +328,7 @@ public final class RaceDirectionManager {
             catch (IllegalArgumentException ignored) { }
         }
         originalDistance = tag.getInt("OriginalDistance");
+        segmentDistance = tag.getInt("SegmentDistance");
         completedBeforeSegment = tag.getInt("CompletedBeforeSegment");
         interruptedCompleted = tag.getInt("InterruptedCompleted");
         segmentLeaderLaps = tag.getInt("SegmentLeaderLaps");

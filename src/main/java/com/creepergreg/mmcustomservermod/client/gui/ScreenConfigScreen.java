@@ -20,6 +20,8 @@ public class ScreenConfigScreen extends Screen {
     private final ScreenTileEntity tileEntity;
 
     private ImageListWidget imageListWidget;
+    private boolean motoTab;
+    private Button unlinkButton;
     private TextFieldWidget widthField;
     private TextFieldWidget heightField;
     private DepthSlider depthSlider;
@@ -28,10 +30,12 @@ public class ScreenConfigScreen extends Screen {
 
     private ImageData selectedImage = null;
     private String statusMessage = "Chargement des images...";
+    private boolean statusIsError = false;
 
     public ScreenConfigScreen(ScreenTileEntity tileEntity) {
         super(new StringTextComponent("Sélection d'affichage"));
         this.tileEntity = tileEntity;
+        this.motoTab = tileEntity.isBroadcastMode();
     }
 
     @Override
@@ -39,32 +43,41 @@ public class ScreenConfigScreen extends Screen {
         super.init();
         int midX = this.width / 2;
 
-        this.imageListWidget = new ImageListWidget(this.minecraft, this.width, this.height - 110, 30, this.height - 80, 24);
+        // 3e argument = this.height (hauteur totale de l'écran) pour que le masque bas recouvre bien le débordement
+        // y1 = this.height - 84 pour laisser une marge nette au-dessus de "Bloquer définitivement"
+        this.imageListWidget = new ImageListWidget(this.minecraft, this.width, this.height, 58, this.height - 84, 24);
         this.children.add(this.imageListWidget);
 
         int totalW = 300;
         int startX = midX - (totalW / 2);
-        int bottomY = this.height - 52;
+        int bottomY = this.height - 50;
 
-        // Coche "Bloqué permanent"
+        // Coche "Bloquer définitivement" (y = height - 74, bien en dessous de y1 = height - 84)
         this.lockedCheckbox = this.addButton(new CheckboxButton(
                 startX,
                 bottomY - 24,
                 140,
                 20,
-                new StringTextComponent("Bloqué permanent"),
+                new StringTextComponent("Bloquer définitivement"),
                 tileEntity.isLocked()
         ));
+        this.lockedCheckbox.active = tileEntity != null && PanelLockAccess.canLock(tileEntity.getOwnerUUID());
 
         // Champs de réglage
         this.widthField = new TextFieldWidget(this.font, startX + 14, bottomY, 32, 18, new StringTextComponent("Largeur"));
         this.widthField.setValue(String.valueOf(tileEntity.getDisplayWidth()));
-        this.widthField.setResponder(s -> this.widthField.setTextColor(0xFFFFFF));
+        this.widthField.setResponder(s -> {
+            this.widthField.setTextColor(0xFFFFFF);
+            this.statusIsError = false;
+        });
         this.children.add(this.widthField);
 
         this.heightField = new TextFieldWidget(this.font, startX + 60, bottomY, 32, 18, new StringTextComponent("Hauteur"));
         this.heightField.setValue(String.valueOf(tileEntity.getDisplayHeight()));
-        this.heightField.setResponder(s -> this.heightField.setTextColor(0xFFFFFF));
+        this.heightField.setResponder(s -> {
+            this.heightField.setTextColor(0xFFFFFF);
+            this.statusIsError = false;
+        });
         this.children.add(this.heightField);
 
         this.depthSlider = new DepthSlider(startX + 100, bottomY, 75, 18, tileEntity.getDepthOffset());
@@ -79,12 +92,28 @@ public class ScreenConfigScreen extends Screen {
             this.onClose();
         }));
 
+        this.addButton(new Button(midX - 105, 30, 100, 20, new StringTextComponent("Images"), button -> selectTab(false)));
+        this.addButton(new Button(midX + 5, 30, 100, 20, new StringTextComponent("MotoGP"), button -> selectTab(true)));
+        this.unlinkButton = this.addButton(new Button(midX - 85, 100, 170, 20, new StringTextComponent("Délier et afficher l’image"), button -> {
+            PacketHandler.INSTANCE.sendToServer(new com.creepergreg.mmcustomservermod.network.UnlinkScreenPacket(tileEntity.getBlockPos()));
+            this.onClose();
+        }));
+        selectTab(motoTab);
         loadImagesFromApi();
+    }
+
+    private void selectTab(boolean moto) {
+        this.motoTab = moto;
+        this.children.remove(imageListWidget);
+        if (!moto) this.children.add(imageListWidget);
+        if (unlinkButton != null) { unlinkButton.visible = moto; unlinkButton.active = tileEntity.isBroadcastMode(); }
+        this.validateButton.active = !moto && selectedImage != null;
     }
 
     private void loadImagesFromApi() {
         String pseudo = this.minecraft.player.getGameProfile().getName();
         this.statusMessage = "Chargement des images...";
+        this.statusIsError = false;
 
         ImageApiService.fetchImagesForPlayer(pseudo).thenAccept(images -> {
             this.minecraft.execute(() -> {
@@ -110,7 +139,7 @@ public class ScreenConfigScreen extends Screen {
 
     public void setSelectedImage(ImageData image) {
         this.selectedImage = image;
-        this.validateButton.active = (image != null);
+        this.validateButton.active = !motoTab && (image != null);
     }
 
     private void saveAndClose() {
@@ -122,18 +151,18 @@ public class ScreenConfigScreen extends Screen {
             float width = Float.parseFloat(this.widthField.getValue());
             float height = Float.parseFloat(this.heightField.getValue());
 
-            // Restriction : Maximum 50 (et minimum supérieur à 0)
-            if (width <= 0 || width > 50) {
+            if (!Float.isFinite(width) || width <= 0 || width > 50) {
                 this.widthField.setTextColor(0xFF5555);
                 hasError = true;
             }
-            if (height <= 0 || height > 50) {
+            if (!Float.isFinite(height) || height <= 0 || height > 50) {
                 this.heightField.setTextColor(0xFF5555);
                 hasError = true;
             }
 
             if (hasError) {
                 this.statusMessage = "Erreur : dimensions (max 50).";
+                this.statusIsError = true;
                 return;
             }
 
@@ -162,6 +191,7 @@ public class ScreenConfigScreen extends Screen {
             this.widthField.setTextColor(0xFF5555);
             this.heightField.setTextColor(0xFF5555);
             this.statusMessage = "Erreur : dimensions invalides.";
+            this.statusIsError = true;
         }
     }
 
@@ -169,20 +199,30 @@ public class ScreenConfigScreen extends Screen {
     public void render(MatrixStack matrixStack, int mouseX, int mouseY, float partialTicks) {
         this.renderBackground(matrixStack);
 
-        this.imageListWidget.render(matrixStack, mouseX, mouseY, partialTicks);
+        if (!motoTab) this.imageListWidget.render(matrixStack, mouseX, mouseY, partialTicks);
+        else {
+            int phase = (int)((System.currentTimeMillis() / 35) % 40);
+            fill(matrixStack, 0, 55, this.width, this.height - 85, 0xFF101218);
+            for(int x=-40+phase;x<this.width;x+=40) fill(matrixStack,x,55,x+2,this.height-85,0xFF242A35);
+            drawCenteredString(matrixStack,this.font,"Link une caméra",this.width/2,65,0xFFFFFFFF);
+            drawCenteredString(matrixStack,this.font,"Utilise l’outil de liaison sur la caméra puis sur cet écran",this.width/2,82,0xFFB3B7C4);
+        }
         drawCenteredString(matrixStack, this.font, this.title, this.width / 2, 10, 0xFFFFFF);
 
         int totalW = 300;
         int startX = (this.width / 2) - (totalW / 2);
-        int bottomY = this.height - 52;
+        int bottomY = this.height - 50;
 
         drawString(matrixStack, this.font, "L", startX, bottomY + 5, 0xAAAAAA);
         drawString(matrixStack, this.font, "H", startX + 48, bottomY + 5, 0xAAAAAA);
 
-        if (selectedImage != null) {
-            String label = "Sélectionné : " + font.plainSubstrByWidth(selectedImage.getFilename(), this.width - 150) + " (par " + selectedImage.getAuthor() + ")";
+        if (statusIsError && !statusMessage.isEmpty()) {
+            drawCenteredString(matrixStack, this.font, statusMessage, this.width / 2, this.height - 18, 0xFF5555);
+        } else if (!motoTab && selectedImage != null) {
+            String label = "Sélectionné : " + font.plainSubstrByWidth(selectedImage.getFilename(), Math.max(40, this.width - 150))
+                    + " (par " + selectedImage.getAuthor() + ")";
             drawCenteredString(matrixStack, this.font, label, this.width / 2, this.height - 18, 0x55FF55);
-        } else if (!statusMessage.isEmpty()) {
+        } else if (!motoTab && !statusMessage.isEmpty()) {
             drawCenteredString(matrixStack, this.font, statusMessage, this.width / 2, this.height / 2, 0xFFAA00);
         }
 
@@ -225,7 +265,14 @@ public class ScreenConfigScreen extends Screen {
         public void addImageEntry(ImageData image) { this.addEntry(new ImageEntry(image)); }
 
         @Override
-        public int getRowWidth() { return 310; }
+        public int getRowWidth() {
+            return Math.min(310, Math.max(180, this.width - 36));
+        }
+
+        @Override
+        protected int getScrollbarPosition() {
+            return Math.min(this.width - 8, (this.width / 2) + (this.getRowWidth() / 2) + 8);
+        }
 
         public class ImageEntry extends ExtendedList.AbstractListEntry<ImageEntry> {
             private final ImageData data;
@@ -244,7 +291,7 @@ public class ScreenConfigScreen extends Screen {
                 int authorX = left + width - authorW - 6;
                 drawString(matrixStack, font, authorText, authorX, top + 7, 0xAAAAAA);
 
-                int maxTitleW = (authorX - 8) - (left + 4 + badgeW);
+                int maxTitleW = Math.max(20, (authorX - 8) - (left + 4 + badgeW));
                 String cleanTitle = font.plainSubstrByWidth(data.getFilename(), maxTitleW);
                 int titleColor = (selectedImage == data) ? 0xFFFF55 : (isHovered ? 0xFFFFAA : 0xFFFFFF);
                 drawString(matrixStack, font, cleanTitle, left + 4 + badgeW, top + 7, titleColor);

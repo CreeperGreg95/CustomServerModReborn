@@ -35,6 +35,9 @@ public class MotoGPSettingsScreen extends Screen {
 
     public MotoGPSettingsScreen() {
         super(new StringTextComponent("Configuration Grand Prix - Assistant"));
+        for (int i=0;i<CATEGORIES.length;i++) if (CATEGORIES[i].equalsIgnoreCase(com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData.category)) catIndex=i;
+        String session = com.creepergreg.mmcustomservermod.motogp.logic.GPManager.normalizeSession(com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData.session);
+        for(int i=0;i<SESSIONS.length;i++) if(com.creepergreg.mmcustomservermod.motogp.logic.GPManager.normalizeSession(SESSIONS[i]).equals(session)) sessionIndex=i;
     }
 
     @Override
@@ -53,7 +56,7 @@ public class MotoGPSettingsScreen extends Screen {
             }));
 
             this.tagField = new TextFieldWidget(this.font, midX - 100, startY + 35, 200, 20, new StringTextComponent("Tag GP"));
-            this.tagField.setValue("#BritishGP");
+            this.tagField.setValue(com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData.gpName);
             this.children.add(this.tagField);
 
             this.circuitField = new TextFieldWidget(this.font, midX - 100, startY + 70, 200, 20, new StringTextComponent("Circuit"));

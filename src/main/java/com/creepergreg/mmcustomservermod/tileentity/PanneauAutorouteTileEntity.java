@@ -182,4 +182,6 @@ public class PanneauAutorouteTileEntity extends TileEntity implements INamedCont
     public void setBauDroite(int v) { this.bauDroite = v; this.sync(); }
     public int getPanneauType() { return panneauType; }
     public void setPanneauType(int type) { this.panneauType = type; this.sync(); }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

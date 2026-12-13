@@ -1,30 +1,21 @@
 package com.creepergreg.mmcustomservermod.motogp.blocks;
-
-import com.creepergreg.mmcustomservermod.motogp.logic.TrackLimitManager;
-import net.minecraft.block.Block;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.block.*;
+import net.minecraft.state.*;
+import net.minecraft.item.DyeColor;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.*;
+import net.minecraft.util.math.*;
 import net.minecraft.world.World;
-
-/** Détection par le véhicule, jamais par les pas d'un joueur. */
+import net.minecraft.util.text.StringTextComponent;
+/** Boundary marker. Crossing detection is centralized; changing its colour does not change sporting state. */
 public class TrackLimitBlock extends Block {
-
-    public TrackLimitBlock(Properties properties) {
-        super(properties);
-    }
-
-    @Override
-    public void stepOn(World world, BlockPos pos, Entity entity) {
-        super.stepOn(world, pos, entity);
-        if (world.isClientSide || entity instanceof ServerPlayerEntity) return;
-
-        // Si le véhicule est une Entity Minecraft et touche le bloc,
-        // détecter son pilote sans compter les joueurs qui marchent à pied.
-        for (Entity passenger : entity.getPassengers()) {
-            if (passenger instanceof ServerPlayerEntity) {
-                TrackLimitManager.onPlayerTriggerTrackLimit((ServerPlayerEntity) passenger);
-            }
-        }
-    }
+ public static final EnumProperty<DyeColor> COLOR=EnumProperty.create("color",DyeColor.class);
+ private static final DyeColor[] PALETTE={DyeColor.WHITE,DyeColor.RED,DyeColor.GREEN,DyeColor.BLUE,DyeColor.YELLOW,DyeColor.ORANGE,DyeColor.PURPLE,DyeColor.BLACK,DyeColor.LIGHT_BLUE,DyeColor.LIME,DyeColor.PINK,DyeColor.CYAN,DyeColor.MAGENTA,DyeColor.BROWN,DyeColor.GRAY,DyeColor.LIGHT_GRAY};
+ public TrackLimitBlock(Properties props){super(props);registerDefaultState(stateDefinition.any().setValue(COLOR,DyeColor.WHITE));}
+ protected void createBlockStateDefinition(StateContainer.Builder<Block,BlockState> builder){builder.add(COLOR);}
+ public ActionResultType use(BlockState state,World world,BlockPos pos,PlayerEntity player,Hand hand,BlockRayTraceResult hit){
+  if(hand!=Hand.MAIN_HAND)return ActionResultType.PASS;if(!player.hasPermissions(2))return ActionResultType.FAIL;
+  if(!world.isClientSide){int index=java.util.Arrays.asList(PALETTE).indexOf(state.getValue(COLOR));DyeColor next=PALETTE[Math.floorMod(index+(player.isShiftKeyDown()?-1:1),PALETTE.length)];world.setBlock(pos,state.setValue(COLOR,next),3);player.displayClientMessage(new StringTextComponent("Track limits : "+next.getName()),true);}
+  return ActionResultType.sidedSuccess(world.isClientSide);
+ }
 }

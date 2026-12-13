@@ -6,6 +6,10 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.NativeImage;
 import net.minecraft.util.ResourceLocation;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -14,15 +18,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class OnlineImageManager {
-    private static final String ALLOWED_DOMAIN = "https://minecraftmodde.creepergreg951.eu/";
-
     private static final Map<String, ResourceLocation> TEXTURE_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> PENDING_DOWNLOADS = new ConcurrentHashMap<>();
 
-    public static ResourceLocation getOrLoadTexture(String fullImageUrl) {
-        if (fullImageUrl == null || fullImageUrl.trim().isEmpty()) return null;
+    public static ResourceLocation getOrLoadTexture(String imageUrlOrPath) {
+        if (imageUrlOrPath == null || imageUrlOrPath.trim().isEmpty()) return null;
 
-        if (!fullImageUrl.startsWith(ALLOWED_DOMAIN)) {
+        String fullImageUrl = BlockifyConfig.resolveRelativeUrl(imageUrlOrPath);
+        String allowedBase = BlockifyConfig.getSiteBaseUrl();
+        if (!fullImageUrl.startsWith(allowedBase)) {
             return null;
         }
 
@@ -52,14 +56,40 @@ public class OnlineImageManager {
         try {
             URL url = new URL(urlString);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestProperty("User-Agent", "MMCustomMod/1.0");
+            conn.setRequestProperty("User-Agent", "MMCustomMod/2.0");
+            conn.setRequestProperty("X-API-Key", BlockifyConfig.API_KEY);
+            if (Minecraft.getInstance().player != null) {
+                conn.setRequestProperty("X-Player", Minecraft.getInstance().player.getGameProfile().getName());
+            }
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.connect();
 
             if (conn.getResponseCode() == 200) {
-                try (InputStream in = conn.getInputStream()) {
-                    return NativeImage.read(in);
+                byte[] rawBytes;
+                try (InputStream in = conn.getInputStream();
+                     ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) != -1) {
+                        baos.write(buf, 0, len);
+                    }
+                    rawBytes = baos.toByteArray();
+                }
+
+                try (ByteArrayInputStream bais = new ByteArrayInputStream(rawBytes)) {
+                    return NativeImage.read(bais);
+                } catch (Exception pngFailed) {
+                    try (ByteArrayInputStream imgIn = new ByteArrayInputStream(rawBytes)) {
+                        BufferedImage buffered = ImageIO.read(imgIn);
+                        if (buffered != null) {
+                            ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+                            ImageIO.write(buffered, "PNG", pngOut);
+                            try (ByteArrayInputStream pngIn = new ByteArrayInputStream(pngOut.toByteArray())) {
+                                return NativeImage.read(pngIn);
+                            }
+                        }
+                    }
                 }
             }
         } catch (Exception e) {

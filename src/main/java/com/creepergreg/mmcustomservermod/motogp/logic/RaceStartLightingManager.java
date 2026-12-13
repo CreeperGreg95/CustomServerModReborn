@@ -7,18 +7,20 @@ import net.minecraft.world.World;
 
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.Set;
 import java.util.Random;
+import java.util.Set;
 
 public class RaceStartLightingManager {
 
     private static final Set<BlockPos> registeredStartLights = new HashSet<>();
     private static final Random RAND = new Random();
 
-    // Séquence : 5 secondes d'allumage progressif + Hold aléatoire entre 2 et 5 secondes
-    private static int startSequenceTickCounter = 0;
-    private static int randomHoldTicks = 60; // 3 secondes par défaut en ticks (20 t/s)
+    // Séquence : 5 secondes d'allumage progressif + Hold aléatoire entre 2 et 5 secondes (temps réel)
+    private static long elapsedMs = 0L;
+    private static long lastAnchorNano = 0L;
+    private static long randomHoldMs = 3000L;
     private static boolean sequenceRunning = false;
+    private static boolean paused = false;
 
     public static void registerLight(BlockPos pos) {
         registeredStartLights.add(pos.immutable());
@@ -29,13 +31,24 @@ public class RaceStartLightingManager {
     }
 
     /**
-     * Initialise la séquence de départ MotoGP officielle
+     * Initialise la séquence de départ MotoGP officielle (basée sur l'heure serveur)
      */
     public static void initStartSequence() {
-        startSequenceTickCounter = 0;
-        // Hold aléatoire de 2 à 5 secondes inclus.
-        randomHoldTicks = 40 + RAND.nextInt(61);
+        elapsedMs = 0L;
+        lastAnchorNano = System.nanoTime();
+        // Hold aléatoire de 2.000s à 5.000s inclus
+        randomHoldMs = 2000L + RAND.nextInt(3001);
         sequenceRunning = true;
+        paused = false;
+    }
+
+    /**
+     * Met en pause la séquence des feux (ex: /gp pause)
+     */
+    public static void pauseSequence() {
+        if (!sequenceRunning || paused) return;
+        elapsedMs += Math.max(0L, (System.nanoTime() - lastAnchorNano) / 1_000_000L);
+        paused = true;
     }
 
     /**
@@ -45,29 +58,33 @@ public class RaceStartLightingManager {
     public static boolean tickStartSequence(World world) {
         if (!sequenceRunning) return false;
 
-        // 1 seconde = 20 ticks
+        long nowNano = System.nanoTime();
+        if (paused) {
+            lastAnchorNano = nowNano;
+            paused = false;
+        }
+
+        long currentElapsedMs = elapsedMs + Math.max(0L, (nowNano - lastAnchorNano) / 1_000_000L);
         TrackLightTileEntity.LightState state;
 
-        if (startSequenceTickCounter < 20) {
+        if (currentElapsedMs < 1000L) {
             state = TrackLightTileEntity.LightState.START_1;
-        } else if (startSequenceTickCounter < 40) {
+        } else if (currentElapsedMs < 2000L) {
             state = TrackLightTileEntity.LightState.START_2;
-        } else if (startSequenceTickCounter < 60) {
+        } else if (currentElapsedMs < 3000L) {
             state = TrackLightTileEntity.LightState.START_3;
-        } else if (startSequenceTickCounter < 80) {
+        } else if (currentElapsedMs < 4000L) {
             state = TrackLightTileEntity.LightState.START_4;
-        } else if (startSequenceTickCounter < 100 + randomHoldTicks) {
+        } else if (currentElapsedMs < 5000L + randomHoldMs) {
             // Tous les feux sont allumés (START_5) pendant le Hold Time
             state = TrackLightTileEntity.LightState.START_5;
         } else {
             // LIGHTS OUT ! Extinction complète = DEPART !
             turnOffAllLights(world);
-            sequenceRunning = false;
             return false;
         }
 
         applyStateToAll(world, state);
-        startSequenceTickCounter++;
         return true;
     }
 
@@ -110,6 +127,8 @@ public class RaceStartLightingManager {
     public static void turnOffAllLights(World world) {
         applyStateToAll(world, TrackLightTileEntity.LightState.OFF);
         sequenceRunning = false;
+        paused = false;
+        elapsedMs = 0L;
     }
 
     public static boolean isSequenceRunning() {

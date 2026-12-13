@@ -1,6 +1,6 @@
 package com.creepergreg.mmcustomservermod.motogp.network;
 
-import com.creepergreg.mmcustomservermod.motogp.hud.results.SessionResultsHud;
+
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.network.NetworkEvent;
 
@@ -27,11 +27,8 @@ public class PacketTriggerResults {
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
-            if (this.show) {
-                SessionResultsHud.show();
-            } else {
-                SessionResultsHud.hide();
-            }
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                () -> () -> com.creepergreg.mmcustomservermod.motogp.client.network.ResultsClientHandler.apply(show));
         });
         ctx.get().setPacketHandled(true);
     }

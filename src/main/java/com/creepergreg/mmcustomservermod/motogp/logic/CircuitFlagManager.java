@@ -21,7 +21,7 @@ public class CircuitFlagManager {
 
     private static final Map<String, FlagPanelTileEntity.FlagState> circuitFlags = new HashMap<>();
     private static final Map<String, Set<BlockPos>> circuitPanels = new HashMap<>();
-    private static final Map<String, Integer> greenFlagTimers = new HashMap<>();
+    private static final Map<String, Long> greenFlagEndNanos = new HashMap<>();
 
     public static String normalizeCircuitId(String hashtag) {
         if (hashtag == null) return "";
@@ -39,6 +39,7 @@ public class CircuitFlagManager {
         final boolean activeCircuit = key.equals(normalizeCircuitId(GPManager.getCurrentHashtag()));
         if (state == FlagPanelTileEntity.FlagState.RED_FLASHING && activeCircuit) {
             RaceStateManager.INSTANCE.cancelPendingRestartOnRedFlag();
+            SectorManager.cancelAllActiveLapsOnRedFlag(ServerLifecycleHooks.getCurrentServer());
         }
 
         FlagPanelTileEntity.FlagState previous = circuitFlags.getOrDefault(key, FlagPanelTileEntity.FlagState.OFF);
@@ -50,9 +51,9 @@ public class CircuitFlagManager {
         }
 
         if (state == FlagPanelTileEntity.FlagState.GREEN_FLASHING) {
-            greenFlagTimers.put(key, 20 * 20);
+            greenFlagEndNanos.put(key, System.nanoTime() + 20_000_000_000L);
         } else {
-            greenFlagTimers.remove(key);
+            greenFlagEndNanos.remove(key);
         }
 
         updatePanels(world, key, state);
@@ -113,31 +114,29 @@ public class CircuitFlagManager {
         circuitFlags.clear();
         if (map != null) circuitFlags.putAll(map);
         // Les timers en RAM ne doivent jamais survivre a un rechargement.
-        greenFlagTimers.clear();
+        greenFlagEndNanos.clear();
     }
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (greenFlagTimers.isEmpty()) return;
+        if (greenFlagEndNanos.isEmpty()) return;
 
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
         ServerWorld world = server.overworld();
 
+        long now = System.nanoTime();
         List<String> expired = new ArrayList<>();
 
-        for (Map.Entry<String, Integer> entry : greenFlagTimers.entrySet()) {
-            int ticksLeft = entry.getValue() - 1;
-            if (ticksLeft <= 0) {
+        for (Map.Entry<String, Long> entry : greenFlagEndNanos.entrySet()) {
+            if (now >= entry.getValue()) {
                 expired.add(entry.getKey());
-            } else {
-                entry.setValue(ticksLeft);
             }
         }
 
         for (String key : expired) {
-            greenFlagTimers.remove(key);
+            greenFlagEndNanos.remove(key);
             circuitFlags.put(key, FlagPanelTileEntity.FlagState.OFF);
             updatePanels(world, key, FlagPanelTileEntity.FlagState.OFF);
             GPData.markDirty(world);

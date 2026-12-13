@@ -162,6 +162,7 @@ public class PanneauDirectionScreen extends Screen {
                 new StringTextComponent("Bloqué perm."),
                 tile.isLocked()
         ));
+        this.lockedCheckbox.active = tile != null && PanelLockAccess.canLock(tile.getOwnerUUID());
 
         this.addButton(new Button(x + 18, y + 208, 82, 20, new StringTextComponent("Valider"), b -> {
             float yaw = (float) rotationSlider.getValue();

@@ -61,7 +61,7 @@ public class SaveScreenDataPacket {
             ServerPlayerEntity player = ctx.get().getSender();
             if (player != null) {
                 ServerWorld world = player.getLevel();
-                if (world.isLoaded(msg.pos)) {
+                if (player.distanceToSqr(msg.pos.getX() + 0.5D, msg.pos.getY() + 0.5D, msg.pos.getZ() + 0.5D) <= 4096D && world.isLoaded(msg.pos)) {
                     TileEntity te = world.getBlockEntity(msg.pos);
                     if (te instanceof ScreenTileEntity) {
                         ScreenTileEntity screen = (ScreenTileEntity) te;
@@ -71,11 +71,13 @@ public class SaveScreenDataPacket {
                                 || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
 
                         // Autorise la sauvegarde si l'écran n'est pas verrouillé, OU s'il l'est mais par son proprio avec la clé
+                        if (msg.locked != screen.isLocked() && !(isOwner && hasKey)) return;
                         if (!screen.isLocked() || (isOwner && hasKey)) {
                             if (screen.getOwnerUUID() == null) {
                                 screen.setOwnerUUID(player.getUUID());
                             }
 
+                            screen.setBroadcastLink(false, "");
                             screen.loadFromPacket(msg.url, msg.author, msg.isPrivate, msg.width, msg.height, msg.depthOffset, msg.locked);
                         }
                     }

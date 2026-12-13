@@ -10,7 +10,8 @@ public class RaceSessionManager {
      * Lance le protocole d'affichage TV de début de séance pour tous les joueurs
      */
     public static void startProtocol(int seconds, String session) {
-        ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new PacketTriggerProtocol(seconds, session));
+        GPManager.setSession(session);
+        RaceStateManager.INSTANCE.startTimedSession(seconds, 900);
     }
 
     /**

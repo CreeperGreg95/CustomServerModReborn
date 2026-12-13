@@ -64,7 +64,7 @@ public class SavePanneauAggloDataPacket {
     public static void handle(SavePanneauAggloDataPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayerEntity player = ctx.get().getSender();
-            if (player != null) {
+            if (player != null && player.distanceToSqr(msg.pos.getX()+0.5D, msg.pos.getY()+0.5D, msg.pos.getZ()+0.5D) <= 4096D && player.level.isLoaded(msg.pos)) {
                 ServerWorld world = player.getLevel();
                 if (world.isLoaded(msg.pos)) {
                     TileEntity te = world.getBlockEntity(msg.pos);
@@ -76,6 +76,7 @@ public class SavePanneauAggloDataPacket {
                         boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
                                 || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
 
+                        if (msg.locked != sign.isLocked() && !(isOwner && hasKey)) return;
                         if (!sign.isLocked() || (isOwner && hasKey)) {
                             if (sign.getOwnerUUID() == null) {
                                 sign.setOwnerUUID(player.getUUID());

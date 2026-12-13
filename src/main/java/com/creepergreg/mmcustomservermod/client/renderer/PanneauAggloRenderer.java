@@ -214,4 +214,6 @@ public class PanneauAggloRenderer extends TileEntityRenderer<PanneauAggloTileEnt
         builder.vertex(matrix, x2, y1, z2).color(r, g, b, 255).uv2(light).endVertex();
         builder.vertex(matrix, x1, y1, z2).color(r, g, b, 255).uv2(light).endVertex();
     }
+    @Override
+    public boolean shouldRenderOffScreen(PanneauAggloTileEntity tile) { return true; }
 }

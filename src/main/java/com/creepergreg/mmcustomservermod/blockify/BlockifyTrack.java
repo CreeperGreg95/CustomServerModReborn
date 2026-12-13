@@ -14,6 +14,7 @@ public class BlockifyTrack {
 
     public int plays;
     public String url;
+    public boolean is_liked;
     public boolean has_lyrics;
     public boolean is_premium;
     public boolean is_unregistered;

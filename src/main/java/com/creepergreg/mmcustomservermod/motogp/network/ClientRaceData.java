@@ -7,6 +7,7 @@ import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ClientRaceData {
@@ -21,6 +22,8 @@ public class ClientRaceData {
     public static boolean isPaused = false;
 
     public static boolean hudVisible = false;
+    public static boolean inPitLane, disqualified;
+    public static int pitReturnSeconds;
     public static int hudAnimationId = 1;
     private static int lastAnimationId = -999;
     private static boolean isFirstSync = true;
@@ -28,8 +31,11 @@ public class ClientRaceData {
     public static List<String> registeredPilotNames = new ArrayList<>();
     public static Map<String, String> pilotStatuses = new HashMap<>();
     public static Map<String, Integer> pilotNumbers = new HashMap<>();
+    public static Map<String, Integer> pilotWarnings = new HashMap<>();
+    public static Map<String, Integer> pilotLlps = new HashMap<>();
     public static String activeFlag = "OFF";
     public static int restartCountdownSec = 0;
+    public static boolean startConfirmed = false;
 
     public static String latestSectorDelta = "";
     public static int latestSectorDeltaColor = 0xFF777777;
@@ -39,6 +45,7 @@ public class ClientRaceData {
     public static int[] sectorColors = { 0xFF555555, 0xFF555555, 0xFF555555, 0xFF555555 };
 
     public static void update(PacketSyncRaceState packet) {
+        boolean wasVisible = hudVisible;
         category            = packet.category;
         session             = packet.session;
         gpName              = packet.gpName;
@@ -52,6 +59,7 @@ public class ClientRaceData {
         hudAnimationId      = packet.hudAnimationId;
         activeFlag          = (packet.activeFlag != null) ? packet.activeFlag : "OFF";
         restartCountdownSec = packet.restartCountdownSec;
+        startConfirmed      = packet.startConfirmed;
 
         registeredPilotNames.clear();
         pilotStatuses.clear();
@@ -74,6 +82,20 @@ public class ClientRaceData {
             pilotNumbers.putAll(packet.customNumbers);
         }
 
+        pilotWarnings.clear();
+        if (packet.pilotWarnings != null) {
+            for (Map.Entry<String, Integer> e : packet.pilotWarnings.entrySet()) {
+                pilotWarnings.put(e.getKey().toUpperCase(Locale.ROOT), e.getValue());
+            }
+        }
+
+        pilotLlps.clear();
+        if (packet.pilotLlps != null) {
+            for (Map.Entry<String, Integer> e : packet.pilotLlps.entrySet()) {
+                pilotLlps.put(e.getKey().toUpperCase(Locale.ROOT), e.getValue());
+            }
+        }
+
         if (session == null || session.isEmpty() || session.equalsIgnoreCase("none")) {
             TimingTowerHud.hideTower();
         }
@@ -90,7 +112,7 @@ public class ClientRaceData {
             return;
         }
 
-        if (packet.hudAnimationId != lastAnimationId) {
+        if (packet.hudAnimationId != lastAnimationId || wasVisible != hudVisible) {
             lastAnimationId = packet.hudAnimationId;
             if (hudVisible) {
                 HudAnimationController.show();
@@ -100,6 +122,23 @@ public class ClientRaceData {
                 com.creepergreg.mmcustomservermod.motogp.client.MotoGPAudioManager.stopAll(0.08f);
             }
         }
+    }
+
+    public static int getPilotWarnings(String rawName) {
+        String key = cleanPilotKey(rawName);
+        return key.isEmpty() ? 0 : pilotWarnings.getOrDefault(key, 0);
+    }
+
+    public static int getPilotLlps(String rawName) {
+        String key = cleanPilotKey(rawName);
+        return key.isEmpty() ? 0 : pilotLlps.getOrDefault(key, 0);
+    }
+
+    private static String cleanPilotKey(String rawName) {
+        if (rawName == null) return "";
+        String clean = rawName.replaceAll("^[0-9]+\\s+", "").trim();
+        if (clean.contains("|")) clean = clean.split("\\|", 2)[0].trim();
+        return clean.toUpperCase(Locale.ROOT);
     }
 
     public static void resetSyncState() {

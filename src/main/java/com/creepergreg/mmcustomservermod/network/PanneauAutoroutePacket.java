@@ -62,7 +62,7 @@ public class PanneauAutoroutePacket {
     public static void handle(PanneauAutoroutePacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayerEntity player = ctx.get().getSender();
-            if (player == null) return;
+            if (player == null || !player.level.isLoaded(msg.pos) || player.distanceToSqr(msg.pos.getX()+0.5D, msg.pos.getY()+0.5D, msg.pos.getZ()+0.5D) > 4096D) return;
             TileEntity te = player.level.getBlockEntity(msg.pos);
             if (te instanceof PanneauAutorouteTileEntity) {
                 PanneauAutorouteTileEntity panneau = (PanneauAutorouteTileEntity) te;
@@ -72,7 +72,8 @@ public class PanneauAutoroutePacket {
                 boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
                         || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
 
-                if (!panneau.isLocked() || (isOwner && hasKey)) {
+                if (msg.locked != panneau.isLocked() && !(isOwner && hasKey)) return;
+                        if (!panneau.isLocked() || (isOwner && hasKey)) {
                     if (panneau.getOwnerUUID() == null) {
                         panneau.setOwnerUUID(player.getUUID());
                     }

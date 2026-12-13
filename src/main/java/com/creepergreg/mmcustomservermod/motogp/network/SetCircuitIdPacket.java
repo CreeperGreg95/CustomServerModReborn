@@ -34,7 +34,7 @@ public class SetCircuitIdPacket {
     public static void handle(SetCircuitIdPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayerEntity sender = ctx.get().getSender();
-            if (sender != null && sender.level.isLoaded(msg.pos)) {
+            if (sender != null && sender.hasPermissions(2) && sender.level.isLoaded(msg.pos)) {
                 TileEntity te = sender.level.getBlockEntity(msg.pos);
                 if (te instanceof FlagPanelTileEntity) {
                     FlagPanelTileEntity panel = (FlagPanelTileEntity) te;

@@ -70,7 +70,7 @@ public class LiveSectorTrackerHud implements IHudComponent {
         ms.translate(0, 0, 400);
 
         String timeStr;
-        if (isSessionFinished) {
+        if (isSessionFinished || "LAP CANCELLED".equals(ClientRaceData.currentLapTimeFormatted)) {
             timeStr = "0:00.000";
         } else if (ClientRaceData.currentLapTimeFormatted != null && !ClientRaceData.currentLapTimeFormatted.isEmpty()) {
             timeStr = ClientRaceData.currentLapTimeFormatted;

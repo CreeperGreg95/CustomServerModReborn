@@ -81,6 +81,7 @@ public class PanneauAutorouteScreen extends ContainerScreen<PanneauAutorouteCont
                 new StringTextComponent("Bloquer"),
                 te != null && te.isLocked()
         ));
+        this.lockedCheckbox.active = te != null && PanelLockAccess.canLock(te.getOwnerUUID());
 
         // Bouton CONSTRUIRE (à droite)
         this.addButton(new Button(leftPos + 86, topPos + 195, 80, 20, new StringTextComponent("CONSTRUIRE"), b -> {

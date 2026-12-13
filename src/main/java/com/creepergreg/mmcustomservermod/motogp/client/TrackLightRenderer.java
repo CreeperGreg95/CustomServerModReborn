@@ -69,10 +69,12 @@ public class TrackLightRenderer extends TileEntityRenderer<TrackLightTileEntity>
             isHighway = isHighwayPole(te);
         }
 
+        mountMaxY /= te.getScale();
         float barWidth = isHighway ? 0.045f : 0.025f;
 
         ms.pushPose();
         ms.translate(0.5, 0.5, 0.5);
+        ms.scale(te.getScale(), te.getScale(), te.getScale());
         ms.mulPose(Vector3f.YP.rotationDegrees(-dir.toYRot()));
 
         IVertexBuilder vb = buffer.getBuffer(CustomRenderTypes.COLOR_RENDER_TYPE);
@@ -215,4 +217,6 @@ public class TrackLightRenderer extends TileEntityRenderer<TrackLightTileEntity>
     private static int shade(int c, float factor) {
         return Math.min(255, Math.max(0, Math.round(c * factor)));
     }
+    @Override
+    public boolean shouldRenderOffScreen(TrackLightTileEntity tile) { return true; }
 }

@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 
 public class PacketHandler {
 
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
 
     public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("minecraftmodde", "main"),
@@ -26,6 +26,7 @@ public class PacketHandler {
 
     public static void register() {
         int id = 0;
+        INSTANCE.registerMessage(id++, UnlinkScreenPacket.class, UnlinkScreenPacket::encode, UnlinkScreenPacket::decode, UnlinkScreenPacket::handle, java.util.Optional.of(net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER));
         INSTANCE.registerMessage(id++,
                 PanneauPacket.class,
                 PanneauPacket::encode,
@@ -95,7 +96,7 @@ public class PacketHandler {
         public static void handle(PanneauPacket msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> {
                 ServerPlayerEntity player = ctx.get().getSender();
-                if (player == null) return;
+                if (player == null || !player.level.isLoaded(msg.pos) || player.distanceToSqr(msg.pos.getX()+0.5D,msg.pos.getY()+0.5D,msg.pos.getZ()+0.5D)>4096D) return;
 
                 TileEntity te = player.level.getBlockEntity(msg.pos);
                 if (!(te instanceof PanneauRueTileEntity)) return;
@@ -109,6 +110,10 @@ public class PacketHandler {
                 if (panneau.isPermaLocked() && !panneau.isOwner(player)) {
                     return; // Packet ignoré silencieusement
                 }
+
+                boolean hasKey = player.getMainHandItem().getItem() instanceof com.creepergreg.mmcustomservermod.item.PanneauModifierItem
+                        || player.getOffhandItem().getItem() instanceof com.creepergreg.mmcustomservermod.item.PanneauModifierItem;
+                if ((msg.locked != panneau.isPermaLocked() || panneau.isPermaLocked()) && !(panneau.isOwner(player) && hasKey)) return;
 
                 // ── Application des données ───────────────────────────────────
                 panneau.setCityName(msg.city);
