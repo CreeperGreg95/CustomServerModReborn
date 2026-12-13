@@ -14,10 +14,12 @@ public class BlockifyHudOverlay {
     public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
 
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideGui) return;
+
         BlockifyAudioPlayer player = BlockifyAudioPlayer.INSTANCE;
         if (!player.isPlaying()) return;
 
-        Minecraft mc = Minecraft.getInstance();
         MatrixStack matrix = event.getMatrixStack();
 
         int screenWidth = mc.getWindow().getGuiScaledWidth();

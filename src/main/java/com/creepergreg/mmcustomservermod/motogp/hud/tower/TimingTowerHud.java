@@ -119,7 +119,8 @@ public class TimingTowerHud implements IHudComponent {
             }
         }
 
-        if (!ClientRaceData.hudVisible) return false;
+        if (!ClientRaceData.hudVisible
+                && (!HudAnimationController.isClosing() || HudAnimationController.towerProgress() <= 0f)) return false;
         String sess = ClientRaceData.session;
         if (sess == null || sess.isEmpty() || sess.equalsIgnoreCase("none")) return false;
         if (phase != RacePhase.RACE && phase != RacePhase.FINISH) return false;
@@ -211,11 +212,15 @@ public class TimingTowerHud implements IHudComponent {
             if (expandElapsed >= 400L) isExpanding = false;
         }
 
+        float towerProgress = HudAnimationController.towerProgress();
+        // La tour se déplie après l'entrée de l'en-tête. À la fermeture, les lignes se replient d'abord.
+        float rowsProgress = Math.max(0f, (towerProgress - 0.4f) / 0.6f);
+        currentH = Math.min(currentH, upperSectionH + FOOTER_H + Math.round(rowsHeight * rowsProgress));
         int baseX = TOWER_X;
         int baseY = TOWER_Y;
 
         ms.pushPose();
-        ms.translate(0, 0, 400);
+        ms.translate(-(towerWidth + baseX) * Math.max(0f, 1f - towerProgress / 0.4f), 0, 400);
 
         int bodyHeight = Math.max(0, currentH - FOOTER_H);
         AbstractGui.fill(ms, baseX, baseY, baseX + towerWidth, baseY + bodyHeight, C_SOLID_BG);
@@ -477,7 +482,9 @@ public class TimingTowerHud implements IHudComponent {
         font.draw(ms, posComp, 0, 0, posText);
         ms.popPose();
 
-        int rightBadgeW = isWide ? WIDE_NUMBER_W : BADGE_W;
+        String status = getPilotStatus(rawName);
+        boolean showNumber = isWide && !"PIT".equals(status) && !"DSQ".equals(status);
+        int rightBadgeW = showNumber ? WIDE_NUMBER_W : BADGE_W;
         int badgeX = bx + width - rightBadgeW - 3;
         int badgeY = by + 1;
         int badgeH = ROW_H - 2;
@@ -503,10 +510,9 @@ public class TimingTowerHud implements IHudComponent {
         font.draw(ms, nameComp, 0, 0, C_WHITE);
         ms.popPose();
 
-        if (isWide) {
+        if (showNumber) {
             renderNumberBadge(ms, font, badgeX, badgeY, rightBadgeW, badgeH, rawName, index);
         } else {
-            String status = getPilotStatus(rawName);
             renderRightBadge(ms, font, badgeX, badgeY, rightBadgeW, badgeH, status, index == 0, isTimed);
         }
 
@@ -555,7 +561,11 @@ public class TimingTowerHud implements IHudComponent {
 
         String s = status != null ? status.trim() : "";
 
-        if (s.contains("FINAL_SECTOR") || s.equals("FINAL SECTOR")) {
+        if (s.equals("DSQ") || s.equals("PIT")) {
+            label = s;
+            bg = s.equals("DSQ") ? C_BADGE_RED_BG : C_BADGE_OPAQUE_BG;
+            text = C_WHITE;
+        } else if (s.contains("FINAL_SECTOR") || s.equals("FINAL SECTOR")) {
             label = "FINAL SECTOR";
             bg = C_BADGE_RED_BG;
             text = C_WHITE;
@@ -643,6 +653,7 @@ public class TimingTowerHud implements IHudComponent {
         if (ClientRaceData.pilotStatuses == null) return "";
         String clean = pilotName.replaceAll("^[0-9]+\\s+", "").trim();
         if (clean.contains("|")) clean = clean.split("\\|")[0].trim();
+        if (ClientRaceData.pitPilots.contains(clean)) return "PIT";
         String s = ClientRaceData.pilotStatuses.get(clean);
         if (s == null) s = ClientRaceData.pilotStatuses.get(pilotName);
         return s != null ? s : "";

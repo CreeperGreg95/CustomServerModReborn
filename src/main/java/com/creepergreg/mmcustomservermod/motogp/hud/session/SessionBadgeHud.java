@@ -69,16 +69,12 @@ public class SessionBadgeHud implements IHudComponent {
     }
 
     public static boolean isTimedSession(String session) {
-        if (session == null || session.trim().isEmpty()) return false;
-        String s = session.replace("_", " ").trim().toUpperCase();
-        if (s.equals("SPRINT") || s.equals("SPR") || s.equals("RACE") || s.equals("GRAND PRIX") || s.equals("RAC") || s.equals("GPRAC") || s.equals("NONE")) {
-            return false;
-        }
-        return s.equals("PR") || s.equals("PRACTICE")
-                || s.startsWith("FP")
-                || s.equals("Q1") || s.equals("Q2") || s.startsWith("QUAL")
-                || s.contains("WARM") || s.equals("WUP");
+        return com.creepergreg.mmcustomservermod.motogp.logic.RaceStateManager.isTimedSession(session);
     }
+
+    private boolean lastVisible;
+    private RacePhase lastVisiblePhase = RacePhase.IDLE;
+    private int lastVisibleSeconds;
 
     @Override
     public boolean isVisible() {
@@ -87,13 +83,10 @@ public class SessionBadgeHud implements IHudComponent {
 
     @Override
     public void render(MatrixStack ms, Minecraft mc, FontRenderer font, float partialTicks) {
-        if (!TimingTowerHud.isFullyHidden()) {
-            return;
-        }
-
         long now = System.currentTimeMillis();
 
-        if (ClientRaceData.hudAnimationId != lastSeenAnimId) {
+        if (ClientRaceData.hudAnimationId != lastSeenAnimId || lastVisible != ClientRaceData.hudVisible) {
+            lastVisible = ClientRaceData.hudVisible;
             lastSeenAnimId = ClientRaceData.hudAnimationId;
             raceStartTimestamp = 0L;
             towerTriggered = false;
@@ -101,6 +94,8 @@ public class SessionBadgeHud implements IHudComponent {
             if (ClientRaceData.hudVisible) {
                 state = BadgeState.ENTERING;
                 stateStartTime = now;
+                lastVisiblePhase = ClientRaceData.phase;
+                lastVisibleSeconds = ClientRaceData.timeRemainingSec;
                 activeCategory = ClientRaceData.category != null ? ClientRaceData.category : "MotoGP";
                 activeSession  = ClientRaceData.session  != null ? ClientRaceData.session  : "";
                 activeHashtag  = ClientRaceData.gpName   != null ? ClientRaceData.gpName   : "";
@@ -108,19 +103,23 @@ public class SessionBadgeHud implements IHudComponent {
                 isAutoFoldingTimer = false;
                 finishTimestamp = 0L;
             } else {
-                if (state != BadgeState.HIDDEN) {
+                if (state != BadgeState.HIDDEN || HudAnimationController.isClosing()) {
                     state = BadgeState.EXITING_TO_HIDE;
                     stateStartTime = now;
                     exitStartX = 18;
                     boolean isTimed = isTimedSession(activeSession);
-                    boolean isSessionRunning = isTimed && (ClientRaceData.phase == RacePhase.RACE || ClientRaceData.phase == RacePhase.FINISH);
-                    boolean isPreSession = isTimed && (ClientRaceData.phase != RacePhase.RACE && ClientRaceData.phase != RacePhase.FINISH && ClientRaceData.timeRemainingSec > 0);
+                    boolean isSessionRunning = isTimed && (lastVisiblePhase == RacePhase.RACE || lastVisiblePhase == RacePhase.FINISH);
+                    boolean isPreSession = isTimed && !isSessionRunning && lastVisibleSeconds > 0;
                     hideHadTimer = (isSessionRunning || isPreSession) && !timerAutoFolded;
                     hideInitialHeight = hideHadTimer ? (isSessionRunning ? 66 : 48) : (activeSession.isEmpty() ? 20 : 32);
                 }
             }
         }
 
+        if (ClientRaceData.hudVisible && ClientRaceData.phase != RacePhase.IDLE) {
+            lastVisiblePhase = ClientRaceData.phase;
+            lastVisibleSeconds = ClientRaceData.timeRemainingSec;
+        }
         if (state == BadgeState.HIDDEN) return;
 
         String targetCat  = ClientRaceData.category != null ? ClientRaceData.category : "MotoGP";
@@ -244,7 +243,8 @@ public class SessionBadgeHud implements IHudComponent {
             finishTimestamp = 0L;
         }
 
-        int sec = Math.max(0, ClientRaceData.timeRemainingSec);
+        int sec = Math.max(0, state == BadgeState.EXITING_TO_HIDE
+                ? lastVisibleSeconds : ClientRaceData.timeRemainingSec);
         int totalDuration = ClientRaceData.sessionDurationSec > 0 ? ClientRaceData.sessionDurationSec : Math.max(sec, 1);
         int elapsedSeconds = totalDuration - sec;
         boolean isGreenFlash = isSessionRunning && !isFinished && (elapsedSeconds < 5);
@@ -482,6 +482,8 @@ public class SessionBadgeHud implements IHudComponent {
             sessionAlpha = 1.0f;
             timerAlpha = 1.0f;
         }
+
+        if (!TimingTowerHud.isFullyHidden()) return;
 
         ms.pushPose();
 

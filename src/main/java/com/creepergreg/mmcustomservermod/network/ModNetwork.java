@@ -11,7 +11,7 @@ public class ModNetwork {
     private static final Logger LOGGER = LogManager.getLogger("CustomServerModNetwork");
     private static boolean packetsRegistered = false;
 
-    private static final String PROTOCOL_VERSION = "3";
+    private static final String PROTOCOL_VERSION = "4";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mmcustomservermod", "main"),

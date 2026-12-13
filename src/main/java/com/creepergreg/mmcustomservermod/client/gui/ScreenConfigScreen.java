@@ -204,8 +204,10 @@ public class ScreenConfigScreen extends Screen {
             int phase = (int)((System.currentTimeMillis() / 35) % 40);
             fill(matrixStack, 0, 55, this.width, this.height - 85, 0xFF101218);
             for(int x=-40+phase;x<this.width;x+=40) fill(matrixStack,x,55,x+2,this.height-85,0xFF242A35);
-            drawCenteredString(matrixStack,this.font,"Link une caméra",this.width/2,65,0xFFFFFFFF);
-            drawCenteredString(matrixStack,this.font,"Utilise l’outil de liaison sur la caméra puis sur cet écran",this.width/2,82,0xFFB3B7C4);
+            drawCenteredString(matrixStack,this.font,"Gérer les liaisons de diffusion",this.width/2,65,0xFFFFFFFF);
+            drawCenteredString(matrixStack,this.font,"/broadcast link <nom_gp> : choisir le Grand Prix",this.width/2,84,0xFFB3B7C4);
+            drawCenteredString(matrixStack,this.font,"Avec le Broadcast Linker, clique la caméra puis cet écran",this.width/2,101,0xFFB3B7C4);
+            drawCenteredString(matrixStack,this.font,"Regarde un bloc puis /broadcast inspect ou /broadcast unlink",this.width/2,118,0xFFB3B7C4);
         }
         drawCenteredString(matrixStack, this.font, this.title, this.width / 2, 10, 0xFFFFFF);
 

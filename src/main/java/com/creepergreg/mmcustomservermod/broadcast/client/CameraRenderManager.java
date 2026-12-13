@@ -360,13 +360,16 @@ public class CameraRenderManager {
         String label = (activeTargetName != null && !activeTargetName.isEmpty()) ? activeTargetName : "TRACK";
         net.minecraft.util.text.StringTextComponent target = new net.minecraft.util.text.StringTextComponent(label);
         target.setStyle(net.minecraft.util.text.Style.EMPTY.withFont(com.creepergreg.mmcustomservermod.motogp.hud.common.HudRenderUtils.FONT_SESSION));
-        int badgeWidth = Math.max(90, Math.min(fbo.viewWidth - 12, mc.font.width(target) + 22));
+        float preferredScale = Math.max(1.25f, Math.min(1.6f, fbo.viewWidth / 800f));
+        float liveScale = Math.max(1f, Math.min(fbo.viewWidth / 112f, preferredScale));
+        ms.scale(liveScale, liveScale, 1f);
+        int badgeWidth = Math.max(90, Math.min((int)(fbo.viewWidth / liveScale) - 12, mc.font.width(target) + 22));
         AbstractGui.fill(ms, 6, 6, 6 + badgeWidth, 31, 0xDD121418);
         AbstractGui.fill(ms, 6, 6, 9, 31, 0xFFE10600);
         AbstractGui.fill(ms, 13, 11, 16, 14, 0xFFE10600);
         mc.font.draw(ms, live, 21, 9, 0xFFFFFF);
         ms.pushPose(); ms.translate(13, 21, 0);
-        float labelScale = Math.min(0.8F, (badgeWidth - 14F) / Math.max(1, mc.font.width(target)));
+        float labelScale = Math.min(1F, (badgeWidth - 14F) / Math.max(1, mc.font.width(target)));
         ms.scale(labelScale,labelScale,1); mc.font.draw(ms,target,0,0,0xFFEED36A); ms.popPose();
 
         RenderSystem.enableDepthTest();
@@ -452,6 +455,7 @@ public class CameraRenderManager {
 
     @SubscribeEvent
     public static void onClientLogout(ClientPlayerNetworkEvent.LoggedOutEvent event) {
+        BroadcastEndScreenManager.reset();
         isRenderingCamera = false;
         activeFbo = null;
         activeCameraPos = null;

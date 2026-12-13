@@ -56,7 +56,7 @@ public final class MtsTrackLimitDetector {
 
         ServerPlayerEntity player = (ServerPlayerEntity) event.player;
         UUID id = player.getUUID();
-        if (!(player.level instanceof ServerWorld) || !GPManager.isHudVisible() || !RaceSafetyManager.eligible(id) || RaceSafetyManager.inPits(id)) {
+        if (!(player.level instanceof ServerWorld) || !RaceSafetyManager.eligible(id)) {
             CONTACTS.remove(id);
             LAST_POSITION.remove(id);
             return;
@@ -110,9 +110,13 @@ public final class MtsTrackLimitDetector {
             double before=xAxis?previous[0]:previous[2];
             if(Math.abs(before-plane)<0.00001D) before=plane-Math.signum(xAxis?x-previous[0]:z-previous[2])*0.001D;
             contact=new Contact(RaceSafetyManager.isOutside(id),xAxis,before,plane);CONTACTS.put(id,contact);
-            if(!contact.wasOutside) RaceSafetyManager.outside(player,true);
+            if(!contact.wasOutside) {
+                if (RaceSafetyManager.inPits(id)) RaceSafetyManager.pitLaneTrackLimit(player);
+                else RaceSafetyManager.outside(player,true);
+            }
         }
         if(contact!=null && !touching) {
+            if (RaceSafetyManager.inPits(id)) { CONTACTS.remove(id); return; }
             boolean crossed=RaceSafetyRules.crossed(contact.before,contact.xAxis?x:z,contact.plane);
             RaceSafetyManager.outside(player,RaceSafetyRules.outsideAfterContact(contact.wasOutside,crossed));
             CONTACTS.remove(id);

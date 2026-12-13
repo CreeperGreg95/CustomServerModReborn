@@ -23,11 +23,13 @@ public class PitlaneProcedureHud implements IHudComponent {
 
     @Override
     public boolean isVisible() {
-        if (!ClientRaceData.hudVisible) return false;
         RacePhase p = ClientRaceData.phase;
-        return p == RacePhase.SIGHTING_LAP
+        if (!ClientRaceData.hudVisible || p == RacePhase.START_SEQUENCE) return false;
+        return p == RacePhase.BROADCAST_START
+                || p == RacePhase.SIGHTING_LAP
                 || p == RacePhase.WAITING_GRID
                 || p == RacePhase.WAITING_SIGHTING
+                || p == RacePhase.WARMUP_LAP
                 || ClientRaceData.restartCountdownSec > 0;
     }
 
@@ -63,24 +65,36 @@ public class PitlaneProcedureHud implements IHudComponent {
         String contentText;
         int contentColor;
 
-        if (ClientRaceData.restartCountdownSec > 0 || (phase == RacePhase.WAITING_SIGHTING && sec > 0)) {
+        if (ClientRaceData.restartCountdownSec > 0) {
             headerText = "PIT LANE OPENS IN";
             redLightOn = true;
             greenLightOn = false;
             contentText = String.format("%02d:%02d", sec / 60, sec % 60);
             contentColor = 0xFFFFFFFF;
+        } else if (phase == RacePhase.BROADCAST_START || phase == RacePhase.WAITING_SIGHTING) {
+            headerText = "SIGHTING LAP IN";
+            redLightOn = true;
+            greenLightOn = false;
+            contentText = String.format("%02d:%02d", sec / 60, sec % 60);
+            contentColor = 0xFFFFFFFF;
         } else if (phase == RacePhase.SIGHTING_LAP) {
-            headerText = "PIT LANE CLOSES IN";
+            headerText = "SIGHTING LAP ENDS IN";
             redLightOn = false;
             greenLightOn = true;
             contentText = String.format("%02d:%02d", sec / 60, sec % 60);
             contentColor = elapsedMs < 5000L ? 0xFF00FF00 : 0xFFFFFFFF;
         } else if (phase == RacePhase.WAITING_GRID) {
-            headerText = "PIT LANE IS";
+            headerText = "WARM UP LAP IN";
             redLightOn = true;
             greenLightOn = false;
-            contentText = "CLOSED";
-            contentColor = 0xFFFF2200;
+            contentText = String.format("%02d:%02d", sec / 60, sec % 60);
+            contentColor = 0xFFFFFFFF;
+        } else if (phase == RacePhase.WARMUP_LAP) {
+            headerText = ClientRaceData.startConfirmed ? "LIGHTS OUT IN" : "WARM UP LAP";
+            redLightOn = false;
+            greenLightOn = true;
+            contentText = String.format("%02d:%02d", sec / 60, sec % 60);
+            contentColor = 0xFFFFFFFF;
         } else {
             return;
         }

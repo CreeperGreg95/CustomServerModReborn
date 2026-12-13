@@ -79,6 +79,7 @@ public class GPManager {
 
     public static void setCategory(String category) {
         loadBeforeConfiguration();
+        if (!java.util.Objects.equals(currentCategory, category)) PenaltyManager.resetAll();
         currentCategory = category;
         SectorManager.resetAllTimings();
         RaceStateManager.INSTANCE.reset();
@@ -103,6 +104,7 @@ public class GPManager {
         boolean changed = !hashtag.equalsIgnoreCase(currentHashtag);
         currentHashtag = hashtag;
         if (changed) {
+            PenaltyManager.resetAll();
             // Changer de circuit configure une autre course, pas le meme resultat FINISHED.
             RaceStateManager.INSTANCE.reset();
         }
@@ -111,6 +113,11 @@ public class GPManager {
 
     public static void setAll(String category, String session, String hashtag) {
         loadBeforeConfiguration();
+        String normalizedHashtag = hashtag == null || hashtag.isEmpty() ? currentHashtag
+                : (hashtag.startsWith("#") ? hashtag : "#" + hashtag);
+        boolean eventChanged = (category != null && !category.isEmpty() && !category.equals(currentCategory))
+                || !normalizedHashtag.equalsIgnoreCase(currentHashtag);
+        if (eventChanged) PenaltyManager.resetAll();
         if (category != null && !category.isEmpty()) currentCategory = category;
         if (session != null) currentSession = (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) ? "" : normalizeSession(session);
         if (hashtag != null && !hashtag.isEmpty()) currentHashtag = hashtag.startsWith("#") ? hashtag : "#" + hashtag;
@@ -122,6 +129,7 @@ public class GPManager {
 
     public static void selectGP(String gpName, ServerWorld world) {
         loadBeforeConfiguration();
+        PenaltyManager.resetAll();
         if (!gpName.startsWith("#")) gpName = "#" + gpName;
         currentHashtag = gpName;
         SectorManager.resetAllTimings();

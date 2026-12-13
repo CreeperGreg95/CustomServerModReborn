@@ -32,6 +32,16 @@ public class HudAnimationController {
         return true;
     }
 
+    public static boolean isClosing() {
+        return isVisible() && isHiding;
+    }
+
+    public static float towerProgress() {
+        long now = System.currentTimeMillis();
+        float t = isHiding ? 1f - (now - hideTime) / 550f : (now - showTime) / 550f;
+        return easeInOutCubic(t);
+    }
+
     public static float getWatermarkAlpha() {
         if (!isVisible()) return 0f;
         long now = System.currentTimeMillis();
@@ -60,6 +70,6 @@ public class HudAnimationController {
 
     public static float easeInOutCubic(float x) {
         float f = Math.max(0f, Math.min(1f, x));
-        return f < 0.5f ? 4f * f * f * f : 1f - (float)Math.pow(-2f * f + 2f, 3) / 2f;
+        return f < 0.5f ? 4f * f * f : 1f - (float)Math.pow(-2f * f + 2f, 3) / 2f;
     }
 }

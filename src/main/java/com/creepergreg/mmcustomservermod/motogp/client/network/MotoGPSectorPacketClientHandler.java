@@ -20,6 +20,7 @@ public final class MotoGPSectorPacketClientHandler {
                     ClientRaceData.sectorColors[msg.sectorIndex] = msg.color;
                 }
                 if (msg.sectorIndex == 3 && msg.lapStartTime == 0) {
+                    ClientRaceData.currentLapStartTime = 0;
                     ClientRaceData.currentLapTimeFormatted = msg.formattedLap;
                     ClientRaceData.latestSectorDelta = "";
                 } else {

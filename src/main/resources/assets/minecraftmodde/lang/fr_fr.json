@@ -32,5 +32,6 @@
   "block.minecraftmodde.broadcast_camera": "Caméra de circuit",
   "item.minecraftmodde.broadcast_linker": "Outil de liaison vidéo",
   "block.minecraftmodde.pit_lane_gate": "Portique de pit lane",
+  "block.minecraftmodde.long_lap_gate": "Portique de validation LLP",
   "block.minecraftmodde.pit_lane_panel": "Panneau lumineux de pit lane"
 }

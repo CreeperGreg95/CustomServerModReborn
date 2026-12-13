@@ -53,20 +53,24 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
         }
 
         ResourceLocation displayTexture = null;
-        boolean isOffline = false;
+        boolean isLiveCameraTexture = false;
 
         if (isBroadcast) {
-            boolean hasCameras = CameraRenderManager.hasActiveCameras(te.getBroadcastCircuitId());
+            displayTexture = com.creepergreg.mmcustomservermod.broadcast.client.BroadcastEndScreenManager
+                    .getTexture(te.getBroadcastCircuitId());
+            if (displayTexture == null) {
+                boolean hasCameras = CameraRenderManager.hasActiveCameras(te.getBroadcastCircuitId());
 
-            if (!hasCameras) {
-                displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
-                isOffline = true;
-            } else {
-                if (!CameraRenderManager.isRenderingCamera) {
-                    CameraRenderManager.markCircuitVisible(te.getBroadcastCircuitId());
-                    displayTexture = CameraRenderManager.getBroadcastTexture(te.getBroadcastCircuitId());
+                if (!hasCameras) {
+                    displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
                 } else {
-                    displayTexture = FRAME_TEXTURE;
+                    if (!CameraRenderManager.isRenderingCamera) {
+                        CameraRenderManager.markCircuitVisible(te.getBroadcastCircuitId());
+                        displayTexture = CameraRenderManager.getBroadcastTexture(te.getBroadcastCircuitId());
+                        isLiveCameraTexture = true;
+                    } else {
+                        displayTexture = FRAME_TEXTURE;
+                    }
                 }
             }
         } else {
@@ -115,7 +119,7 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
             float screenZ = frontZ + 0.001F;
 
             // Comme le FBO gère désormais la 3D et le badge 2D à l'endroit, l'inversion V s'applique à tout le flux de la caméra
-            boolean invertV = isBroadcast && !CameraRenderManager.isRenderingCamera;
+            boolean invertV = isLiveCameraTexture;
             float vBottom = invertV ? 0.0F : 1.0F;
             float vTop = invertV ? 1.0F : 0.0F;
 

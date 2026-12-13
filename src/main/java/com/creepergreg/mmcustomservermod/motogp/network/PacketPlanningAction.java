@@ -71,6 +71,13 @@ public class PacketPlanningAction {
             switch (msg.action) {
                 case START:
                     if (!com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.validPlanning(msg.category,msg.gpName,msg.laps,msg.waitSighting,msg.waitGrid)) return;
+                    String selectedSession = com.creepergreg.mmcustomservermod.motogp.logic.GPManager.getCurrentSession();
+                    if (selectedSession == null || selectedSession.trim().isEmpty()
+                            || !com.creepergreg.mmcustomservermod.motogp.logic.RaceStateManager.isRaceSession(selectedSession)) {
+                        sender.displayClientMessage(new net.minecraft.util.text.StringTextComponent(
+                                "§c[MotoGP] Le protocole de départ est réservé aux courses SPR/GPRAC. Utilisez /gp countdown pour une séance chronométrée."), false);
+                        return;
+                    }
                     manager.startPlanning(msg.category, msg.gpName, msg.laps, msg.waitSighting, msg.waitGrid);
                     break;
                 case NEXT_PHASE:

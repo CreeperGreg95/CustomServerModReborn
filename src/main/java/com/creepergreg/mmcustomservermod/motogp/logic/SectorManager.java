@@ -14,7 +14,6 @@ import java.util.*;
 public class SectorManager {
     private static final int TOTAL_SECTORS = 4;
     private static final Map<UUID, Map<Integer, Long>> sectorEntryTimes = new HashMap<>();
-    private static final Map<UUID, Set<Integer>> completedSectorsThisLap = new HashMap<>();
     private static final Map<UUID, Long> lapStartTime = new HashMap<>();
     // 1..4 : secteur attendu. 5 : tour clôturé sous damier.
     private static final Map<UUID, Integer> expectedSector = new HashMap<>();
@@ -29,6 +28,39 @@ public class SectorManager {
     private static final Map<UUID, String> pilotBadges = new HashMap<>();
     private static final Map<UUID, int[]> playerCurrentSectorColors = new HashMap<>();
 
+    private static final Set<UUID> invalidLaps = new HashSet<>();
+    private static final Map<UUID, Map<Integer, Long>> pendingTimes = new HashMap<>();
+    private static final Map<UUID, Integer> trackSector = new HashMap<>();
+    private static final Map<UUID, Integer> lastCompletedSector = new HashMap<>();
+
+    public static boolean nearPitExit(ServerWorld world) {
+        for (net.minecraft.entity.player.PlayerEntity player : world.players()) {
+            UUID id = player.getUUID();
+            int sector = trackSector.getOrDefault(id, 0);
+            if ((sector == 1 || sector == 4) && RaceSafetyManager.eligible(id)
+                    && !RaceSafetyManager.inPits(id)) return true;
+        }
+        return false;
+    }
+
+    public static void enterPits(ServerPlayerEntity player) {
+        UUID id = player.getUUID();
+        resetPlayerLap(id);
+        playerCurrentSectorColors.remove(id);
+        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new PacketSectorUpdate(-1, 0, 0, "0:00.000"));
+    }
+
+    public static void invalidateLap(ServerPlayerEntity player) {
+        UUID id = player.getUUID();
+        if (!lapStartTime.containsKey(id) || !invalidLaps.add(id)) return;
+        pendingTimes.remove(id);
+        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new PacketSectorUpdate(-1, 0, lapStartTime.get(id), "LAP INVALID"));
+        RaceDirectionAnnouncements.stewardsMessage(player.getName().getString()
+                + " - LAP TIME CANCELLED - TRACK LIMITS");
+    }
+
     public static boolean onPlayerPassGate(ServerPlayerEntity player, int sectorId, boolean isExit) {
         UUID uuid = player.getUUID();
         long now = System.currentTimeMillis();
@@ -38,6 +70,7 @@ public class SectorManager {
             return false;
         }
 
+        if (!RaceSafetyManager.eligible(uuid) || RaceSafetyManager.inPits(uuid)) return false;
         if (CircuitFlagManager.isRedFlagActive()) {
             // Ne notifier qu'une fois : le balayage peut détecter le joueur à chaque tick.
             if (lapStartTime.containsKey(uuid)) {
@@ -49,16 +82,38 @@ public class SectorManager {
         }
 
         RacePhase currentPhase = RaceStateManager.INSTANCE.getCurrentPhase();
+        if (sectorId < 1 || sectorId > TOTAL_SECTORS) return false;
         if (currentPhase != RacePhase.RACE && currentPhase != RacePhase.FINISH) {
             resetPlayerLap(uuid);
+            if (currentPhase == RacePhase.SIGHTING_LAP && !isExit) trackSector.put(uuid, sectorId);
             return false;
         }
-        if (sectorId < 1 || sectorId > TOTAL_SECTORS) return false;
+
+        if (currentPhase == RacePhase.RACE && sectorId == 2
+                && lastCompletedSector.getOrDefault(uuid, 0) == 3) {
+            RaceSafetyManager.disqualify(player, "Wrong direction: Sector 3 to Sector 2");
+            return false;
+        }
 
         // Un FINISH déjà consommé ne peut pas lancer de nouveau tour.
         if (expectedSector.getOrDefault(uuid, 0) == TOTAL_SECTORS + 1) return false;
 
-        if (!com.creepergreg.mmcustomservermod.motogp.logic.RaceSafetyManager.eligible(player.getUUID())) return false;
+        if (!isExit) trackSector.put(uuid, sectorId);
+        else if (sectorId == 4) trackSector.put(uuid, 1);
+        else trackSector.remove(uuid, sectorId);
+
+        if (invalidLaps.contains(uuid)) {
+            if (isExit && sectorId == TOTAL_SECTORS) {
+                if (currentPhase == RacePhase.RACE) armLap(player, now, false);
+                else {
+                    resetPlayerLap(uuid);
+                    expectedSector.put(uuid, TOTAL_SECTORS + 1);
+                    ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                            new PacketSectorUpdate(-1, 0, 0, "0:00.000"));
+                }
+            }
+            return false;
+        }
         GPManager.registerPilot(player);
 
         if (!isExit) {
@@ -77,6 +132,16 @@ public class SectorManager {
             return false;
         }
 
+        // Une ligne peut relancer un tour incomplet sans en valider le temps.
+        if (sectorId == TOTAL_SECTORS && currentPhase == RacePhase.RACE
+                && (expectedSector.getOrDefault(uuid, 0) != TOTAL_SECTORS
+                || !awaitingExit.getOrDefault(uuid, false))) {
+            // Plusieurs blocs de la même ligne peuvent déclencher des ticks successifs.
+            if (!lapStartTime.containsKey(uuid) || now - lapStartTime.get(uuid) >= 400L)
+                armLap(player, now, !lapStartTime.containsKey(uuid));
+            return false;
+        }
+
         // Sortie : aucune tolérance temporelle artificielle (une moto peut franchir en <150 ms).
         if (!lapStartTime.containsKey(uuid)
                 || expectedSector.getOrDefault(uuid, 1) != sectorId
@@ -87,9 +152,9 @@ public class SectorManager {
 
         long duration = Math.max(0L, now - entries.get(sectorId));
         entries.remove(sectorId);
+        lastCompletedSector.put(uuid, sectorId);
         awaitingExit.put(uuid, false);
         expectedSector.put(uuid, sectorId + 1);
-        completedSectorsThisLap.computeIfAbsent(uuid, k -> new HashSet<>()).add(sectorId);
 
         Long prevSessionBest = sessionSectorBests.get(sectorId);
         Map<Integer, Long> pBests = sectorBests.computeIfAbsent(uuid, k -> new HashMap<>());
@@ -98,12 +163,12 @@ public class SectorManager {
         boolean isSessionBest = prevSessionBest == null || duration < prevSessionBest;
         boolean isPersonalBest = prevPersonalBest == null || duration < prevPersonalBest;
 
+        // Les records ne sont validés qu'après un tour complet et valide.
+        pendingTimes.computeIfAbsent(uuid, k -> new HashMap<>()).put(sectorId, duration);
         int color;
         String deltaStr;
 
         if (isSessionBest) {
-            sessionSectorBests.put(sectorId, duration);
-            pBests.put(sectorId, duration);
             color = 0xFFE2001A;
             if (prevSessionBest == null) {
                 deltaStr = "";
@@ -112,7 +177,6 @@ public class SectorManager {
                 deltaStr = formatDelta(diff);
             }
         } else if (isPersonalBest) {
-            pBests.put(sectorId, duration);
             color = 0xFFFF6600;
             if (prevPersonalBest != null) {
                 deltaStr = formatDelta(duration - prevPersonalBest);
@@ -157,12 +221,17 @@ public class SectorManager {
         UUID uuid = player.getUUID();
         long totalTime = now - lapStartTime.getOrDefault(uuid, now);
 
-        // Abaissé à 400ms pour ne plus jamais rejeter un tour de test rapide
+        // Ne pas comptabiliser un double passage de ligne.
         if (totalTime < 400) {
-            resetPlayerLap(uuid);
+            if (RaceStateManager.INSTANCE.getCurrentPhase() == RacePhase.RACE) armLap(player, now, false);
+            else resetPlayerLap(uuid);
             return;
         }
 
+        pendingTimes.getOrDefault(uuid, Collections.emptyMap()).forEach((sector, time) -> {
+            sessionSectorBests.merge(sector, time, Math::min);
+            sectorBests.computeIfAbsent(uuid, k -> new HashMap<>()).merge(sector, time, Math::min);
+        });
         String formattedLap = formatTime(totalTime);
         long previousPB = totalBestTime.getOrDefault(uuid, Long.MAX_VALUE);
 
@@ -224,6 +293,7 @@ public class SectorManager {
     private static void armLap(ServerPlayerEntity player, long now, boolean announce) {
         UUID uuid = player.getUUID();
         resetPlayerLap(uuid);
+        trackSector.put(uuid, 1);
         lapStartTime.put(uuid, now);
         expectedSector.put(uuid, 1);
         awaitingExit.put(uuid, true);
@@ -253,7 +323,10 @@ public class SectorManager {
     }
 
     public static void resetPlayerLap(UUID uuid) {
-        completedSectorsThisLap.remove(uuid);
+        pendingTimes.remove(uuid);
+        trackSector.remove(uuid);
+        lastCompletedSector.remove(uuid);
+        invalidLaps.remove(uuid);
         sectorEntryTimes.remove(uuid);
         lapStartTime.remove(uuid);
         expectedSector.remove(uuid);
@@ -283,20 +356,28 @@ public class SectorManager {
     }
 
     public static void removePilotTiming(UUID uuid) {
+        resetPlayerLap(uuid);
         totalBestTime.remove(uuid);
+        overallSessionBest = totalBestTime.values().stream().mapToLong(Long::longValue).min().orElse(Long.MAX_VALUE);
         pilotBadges.remove(uuid);
         sectorBests.remove(uuid);
+        sessionSectorBests.clear();
+        sectorBests.values().forEach(times -> times.forEach((sector, time) ->
+                sessionSectorBests.merge(sector, time, Math::min)));
     }
 
     public static void resetAllTimings() {
         overallSessionBest = Long.MAX_VALUE;
+        invalidLaps.clear();
+        pendingTimes.clear();
+        trackSector.clear();
+        lastCompletedSector.clear();
         totalBestTime.clear();
         sectorBests.clear();
         sessionSectorBests.clear();
         pilotBadges.clear();
         playerCurrentSectorColors.clear();
         sectorEntryTimes.clear();
-        completedSectorsThisLap.clear();
         lapStartTime.clear();
         expectedSector.clear();
         awaitingExit.clear();

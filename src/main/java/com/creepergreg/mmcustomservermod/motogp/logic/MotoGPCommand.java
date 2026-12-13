@@ -40,6 +40,25 @@ public class MotoGPCommand {
         // ════════════════════════════════════════════════════════════════════
         dispatcher.register(
                 Commands.literal("gp")
+                        .then(Commands.literal("stop")
+                                .requires(source -> source.hasPermission(2)
+                                        || (source.getServer().isSingleplayer()
+                                        && source.getEntity() instanceof ServerPlayerEntity
+                                        && source.getServer().getSingleplayerName() != null
+                                        && source.getServer().getSingleplayerName().equals(
+                                        source.getEntity().getName().getString())))
+                                .executes(context -> {
+                                    net.minecraft.world.server.ServerWorld world = context.getSource().getLevel();
+                                    RaceStateManager.INSTANCE.reset();
+                                    RaceSafetyManager.clearAll();
+                                    CircuitFlagManager.stopAllFlags(world);
+                                    GPManager.hideHud(world);
+                                    BroadcastPresentation.endBroadcast();
+                                    context.getSource().sendSuccess(new StringTextComponent(
+                                            "§c[MotoGP] Session arrêtée : drapeaux et HUD masqués."), true);
+                                    return 1;
+                                })
+                        )
                         .then(Commands.literal("show")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(context -> {
@@ -88,10 +107,26 @@ public class MotoGPCommand {
                         )
                         // ── COMMANDE /gp results ────────────────────────────────────────────
                         .then(Commands.literal("results").requires(source -> source.hasPermission(2))
-                            .then(Commands.literal("show").executes(c -> { BroadcastPresentation.results(true); return 1; })
-                                .then(Commands.literal("all").executes(c -> { BroadcastPresentation.results(true); return 1; })))
-                            .then(Commands.literal("hide").executes(c -> { BroadcastPresentation.results(false); return 1; })
-                                .then(Commands.literal("all").executes(c -> { BroadcastPresentation.results(false); return 1; }))))
+                            .then(Commands.literal("show").executes(c -> {
+                                    BroadcastPresentation.results(true);
+                                    c.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Page des résultats affichée pour tous."), true);
+                                    return 1;
+                                })
+                                .then(Commands.literal("all").executes(c -> {
+                                    BroadcastPresentation.results(true);
+                                    c.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Page des résultats affichée pour tous."), true);
+                                    return 1;
+                                })))
+                            .then(Commands.literal("hide").executes(c -> {
+                                    BroadcastPresentation.results(false);
+                                    c.getSource().sendSuccess(new StringTextComponent("§c[MotoGP] Page des résultats masquée pour tous."), true);
+                                    return 1;
+                                })
+                                .then(Commands.literal("all").executes(c -> {
+                                    BroadcastPresentation.results(false);
+                                    c.getSource().sendSuccess(new StringTextComponent("§c[MotoGP] Page des résultats masquée pour tous."), true);
+                                    return 1;
+                                }))))
                         // ── COMMANDE /gp test (SIMULATION JOUEUR ET RIVAUX) ─────────────────
                         .then(Commands.literal("test")
                                 .requires(source -> source.hasPermission(2))
@@ -230,8 +265,19 @@ public class MotoGPCommand {
                                         .executes(context -> showDirectionStatus(context.getSource())))
                                 .then(Commands.literal("cancel")
                                         .executes(context -> {
+                                            RaceStateManager race = RaceStateManager.INSTANCE;
+                                            String session = GPManager.getCurrentSession();
+                                            if (RaceStateManager.isTimedSession(session)
+                                                    && race.getCurrentPhase() != RacePhase.IDLE
+                                                    && race.getCurrentPhase() != RacePhase.FINISH) {
+                                                RaceDirectionAnnouncements.timedSessionCancelled(session);
+                                                race.setPhase(RacePhase.FINISH);
+                                                context.getSource().sendSuccess(new StringTextComponent(
+                                                        "§c[Race Direction] Session chronométrée annulée. Fin de session."), true);
+                                                return 1;
+                                            }
                                             RaceDirectionManager m = RaceDirectionManager.get();
-                                            if (!m.matchesRace(RaceStateManager.INSTANCE)
+                                            if (!m.matchesRace(race)
                                                     || !CircuitFlagManager.isRedFlagActive()
                                                     || !m.cancel(context.getSource().getLevel())) {
                                                 context.getSource().sendFailure(new StringTextComponent("§c[MotoGP] Annulation autorisee uniquement entre 2/3 et 3/4, sous RED FLAG."));
@@ -254,6 +300,31 @@ public class MotoGPCommand {
                                             context.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Course terminee : 100% des points, resultat final a homologuer."), true);
                                             return 1;
                                         }))
+                        )
+                        .then(Commands.literal("penalties")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.literal("reset")
+                                        .then(Commands.argument("player", StringArgumentType.word())
+                                                .suggests((ctx, builder) -> ISuggestionProvider.suggest(
+                                                        ctx.getSource().getOnlinePlayerNames(), builder))
+                                                .executes(context -> {
+                                                    String name = StringArgumentType.getString(context, "player");
+                                                    ServerPlayerEntity target = context.getSource().getServer()
+                                                            .getPlayerList().getPlayerByName(name);
+                                                    if (target == null) {
+                                                        context.getSource().sendFailure(new StringTextComponent(
+                                                                "§c[MotoGP] Joueur introuvable ou hors ligne : " + name));
+                                                        return 0;
+                                                    }
+                                                    PenaltyManager.clearPenalties(target.getUUID());
+                                                    context.getSource().sendSuccess(new StringTextComponent(
+                                                            "§a[MotoGP] Warnings et LLP réinitialisés pour §e" + name + "§a."), true);
+                                                    target.sendMessage(new StringTextComponent(
+                                                            "§a[MotoGP] Vos warnings et LLP ont été réinitialisés."), target.getUUID());
+                                                    return 1;
+                                                })
+                                        )
+                                )
                         )
                         .then(Commands.literal("stewards")
                                 .requires(source -> source.hasPermission(2))
@@ -404,6 +475,7 @@ public class MotoGPCommand {
                                                 .executes(context -> {
                                                     int startsIn = IntegerArgumentType.getInteger(context, "startsIn");
                                                     int duration = IntegerArgumentType.getInteger(context, "duration");
+                                                    if (!requireTimedSession(context.getSource(), GPManager.getCurrentSession())) return 0;
                                                     RaceStateManager.INSTANCE.startTimedSession(startsIn, duration);
                                                     context.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Compte à rebours lancé : " + startsIn + "s avant ouverture."), true);
                                                     return 1;
@@ -426,6 +498,7 @@ public class MotoGPCommand {
                                                 .executes(context -> {
                                                     String session = StringArgumentType.getString(context, "name");
                                                     int duration = IntegerArgumentType.getInteger(context, "duration");
+                                                    if (!requireTimedSession(context.getSource(), session)) return 0;
                                                     GPManager.setSession(session);
                                                     RaceStateManager.INSTANCE.startTimedSession(10, duration);
                                                     context.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Session §e" + session.toUpperCase() + " §alancée pour §f" + duration + "s §a(Départ dans 10s) !"), true);
@@ -436,6 +509,7 @@ public class MotoGPCommand {
                                                             String session = StringArgumentType.getString(context, "name");
                                                             int duration = IntegerArgumentType.getInteger(context, "duration");
                                                             int startsIn = IntegerArgumentType.getInteger(context, "startsIn");
+                                                            if (!requireTimedSession(context.getSource(), session)) return 0;
                                                             GPManager.setSession(session);
                                                             RaceStateManager.INSTANCE.startTimedSession(startsIn, duration);
                                                             context.getSource().sendSuccess(new StringTextComponent("§a[MotoGP] Session §e" + session.toUpperCase() + " §alancée pour §f" + duration + "s §a(Départ dans " + startsIn + "s) !"), true);
@@ -513,6 +587,7 @@ public class MotoGPCommand {
                         .then(Commands.literal("start")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(context -> {
+                                    if (!requireRaceSession(context.getSource())) return 0;
                                     if (CircuitFlagManager.isRedFlagActive()) {
                                         context.getSource().sendFailure(new StringTextComponent("§c[MotoGP] RED FLAG actif : retirez le drapeau rouge avec /gp flag <GP> OFF avant /gp start."));
                                         return 0;
@@ -524,6 +599,7 @@ public class MotoGPCommand {
                                 })
                                 .then(Commands.literal("confirm")
                                         .executes(context -> {
+                                            if (!requireRaceSession(context.getSource())) return 0;
                                             RaceStateManager race = RaceStateManager.INSTANCE;
                                             if (race.getCurrentPhase() != RacePhase.WARMUP_LAP) {
                                                 context.getSource().sendFailure(new StringTextComponent(
@@ -549,6 +625,7 @@ public class MotoGPCommand {
                                 // /gp start <laps> <wait>: custom lap count without ambiguity.
                                 .then(Commands.argument("delayOrLaps", IntegerArgumentType.integer(1, 100))
                                         .executes(context -> {
+                                            if (!requireRaceSession(context.getSource())) return 0;
                                             int delay = IntegerArgumentType.getInteger(context, "delayOrLaps");
                                             if (delay < 5 || delay > 90) {
                                                 context.getSource().sendFailure(new StringTextComponent("§c[MotoGP] /gp start <delai 5..90> ou /gp start <tours 1..100> <delai 5..90>."));
@@ -566,6 +643,7 @@ public class MotoGPCommand {
                                         })
                                         .then(Commands.argument("delay", IntegerArgumentType.integer(5, 90))
                                                 .executes(context -> {
+                                                    if (!requireRaceSession(context.getSource())) return 0;
                                                     int laps = IntegerArgumentType.getInteger(context, "delayOrLaps");
                                                     int delay = IntegerArgumentType.getInteger(context, "delay");
                                                     if (CircuitFlagManager.isRedFlagActive()) {
@@ -784,5 +862,22 @@ public class MotoGPCommand {
                 + RaceStateManager.INSTANCE.getTotalLaps() + " tours pour ce segment, " + seconds
                 + "s avant ouverture -> SIGHTING_LAP (pitlane ouverte 60s) -> grille -> warm-up -> feux -> RACE."), true);
         return 1;
+    }
+
+    private static boolean requireRaceSession(CommandSource source) {
+        String session = GPManager.getCurrentSession();
+        if (session != null && !session.trim().isEmpty() && RaceStateManager.isRaceSession(session)) return true;
+        source.sendFailure(new StringTextComponent(
+                "§c[MotoGP] /gp start est réservé aux courses SPR et GPRAC. Séance actuelle : "
+                        + session + ". Pour FP1/FP2/PR/Q1/Q2/WUP, utilisez /gp countdown après /gp session <séance>."));
+        return false;
+    }
+
+    private static boolean requireTimedSession(CommandSource source, String session) {
+        if (RaceStateManager.isTimedSession(session)) return true;
+        source.sendFailure(new StringTextComponent(
+                "§c[MotoGP] /gp countdown est réservé aux séances chronométrées FP1/FP2/PR/Q1/Q2/WUP. "
+                        + "Pour SPR/GPRAC, utilisez /gp start."));
+        return false;
     }
 }

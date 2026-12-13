@@ -3,6 +3,8 @@ package com.creepergreg.mmcustomservermod.motogp.network;
 import com.creepergreg.mmcustomservermod.motogp.hud.common.HudAnimationController;
 import com.creepergreg.mmcustomservermod.motogp.hud.tower.TimingTowerHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceStateManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +24,8 @@ public class ClientRaceData {
     public static boolean isPaused = false;
 
     public static boolean hudVisible = false;
+    public static long blackFlagUntil;
+    public static final java.util.Set<String> pitPilots = new java.util.HashSet<>();
     public static boolean inPitLane, disqualified;
     public static int pitReturnSeconds;
     public static int hudAnimationId = 1;
@@ -36,6 +40,12 @@ public class ClientRaceData {
     public static String activeFlag = "OFF";
     public static int restartCountdownSec = 0;
     public static boolean startConfirmed = false;
+
+    public static boolean isSessionActive() {
+        String normalized = RaceSessionRules.normalize(session);
+        return !normalized.isEmpty() && phase != RacePhase.IDLE && phase != RacePhase.FINISH
+                && (RaceStateManager.isRaceSession(normalized) || RaceStateManager.isTimedSession(normalized));
+    }
 
     public static String latestSectorDelta = "";
     public static int latestSectorDeltaColor = 0xFF777777;
@@ -63,12 +73,17 @@ public class ClientRaceData {
 
         registeredPilotNames.clear();
         pilotStatuses.clear();
+        pitPilots.clear();
         if (packet.pilotNames != null) {
             for (String raw : packet.pilotNames) {
                 if (raw.contains("|")) {
                     String[] split = raw.split("\\|", 2);
                     String name = split[0];
                     String badge = split.length > 1 ? split[1] : "";
+                    if (badge.startsWith("PIT:")) {
+                        pitPilots.add(name.replaceAll("^[0-9]+\\s+", "").trim());
+                        badge = badge.substring(4);
+                    }
                     registeredPilotNames.add(name);
                     pilotStatuses.put(name.replaceAll("^[0-9]+\\s+", "").trim(), badge);
                 } else {
@@ -152,5 +167,6 @@ public class ClientRaceData {
 
     public static void resetPilotStatuses() {
         pilotStatuses.clear();
+        pitPilots.clear();
     }
 }

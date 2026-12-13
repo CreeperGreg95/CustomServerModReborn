@@ -31,6 +31,32 @@ public final class RaceDirectionAnnouncements {
         send("MotoGP STEWARDS", message, 8);
     }
 
+    public static void timedSessionCancelled(String session) {
+        String message = "Timed session " + (session == null || session.trim().isEmpty() ? "" : session.trim())
+                + " cancelled by Race Direction.";
+        ModNetworkMotoGP.CHANNEL.send(PacketDistributor.ALL.noArg(),
+                new PacketRaceDirectionBanner("RACE DIRECTION", message, 10 * 20));
+    }
+
+    public static void speedLimit(int number, String riderName) {
+        send("MotoGP STEWARDS", rider(number, riderName)
+                + " : Speed Limit 30 B/s exceeded — 1 LONG LAP PENALTY", 9);
+    }
+
+    public static void blackFlag(String riderName, String reason) {
+        send("BLACK FLAG", (riderName == null ? "Rider" : riderName)
+                + " disqualified — " + (reason == null ? "Wrong direction" : reason), 10);
+    }
+    public static void llpTrackLimitAttempt(int number, String riderName, int lapsRemaining) {
+        send("MotoGP STEWARDS", rider(number, riderName)
+                + " : Track limits during LLP — attempt cancelled. " + lapsRemaining
+                + " lap(s) remaining to serve the LLP.", 10);
+    }
+    public static void irregularPitLane(int number, String riderName) {
+        send("MotoGP STEWARDS", rider(number, riderName)
+                + " : irregular entry/exit in pit lane — 1 LONG LAP PENALTY", 10);
+    }
+
     public static void redFlag() {
         send("RACE DIRECTION", "Race Red-flagged due to an incident on track. More infos soon.", 10);
     }

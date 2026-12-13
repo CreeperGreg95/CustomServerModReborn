@@ -2,6 +2,7 @@ package com.creepergreg.mmcustomservermod.motogp.client;
 
 import com.creepergreg.mmcustomservermod.motogp.blocks.FlagPanelBlock;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity;
+import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.vertex.IVertexBuilder;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
@@ -40,12 +41,14 @@ public class FlagPanelRenderer extends TileEntityRenderer<FlagPanelTileEntity> {
         if (te == null) return;
 
         float mast = Math.max(0.5f, Math.min(5.0f, te.getMastHeight()));
+        FlagPanelTileEntity.FlagState displayedState = ClientRaceData.isSessionActive()
+                ? te.getFlagState() : FlagPanelTileEntity.FlagState.OFF;
 
         // Couleur LED selon l'état du drapeau
         int r = 255, g = 255, b = 255;
         boolean hasColor = true;
 
-        switch (te.getFlagState()) {
+        switch (displayedState) {
             case GREEN_FLASHING:  r = 30;  g = 255; b = 60;  break;
             case YELLOW_FLASHING: r = 255; g = 220; b = 20;  break;
             case RED_FLASHING:    r = 255; g = 30;  b = 30;  break;

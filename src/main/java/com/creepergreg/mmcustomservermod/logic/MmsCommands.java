@@ -23,6 +23,7 @@ public final class MmsCommands {
 
         dispatcher.register(
                 Commands.literal("bank")
+                        .requires(source -> source.getServer() != null && !source.getServer().isSingleplayer())
                         .executes(ctx -> {
                             ServerPlayerEntity player = ctx.getSource().getPlayerOrException();
                             EmeraldWalletManager.openOrRefreshBank(player, "", true);

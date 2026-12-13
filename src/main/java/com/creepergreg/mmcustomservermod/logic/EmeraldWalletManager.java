@@ -27,6 +27,18 @@ public final class EmeraldWalletManager {
 
     private EmeraldWalletManager() {}
 
+    private static boolean rejectSingleplayerBankUse(ServerPlayerEntity player) {
+        if (player == null) return true;
+        MinecraftServer server = player.getServer();
+        if (server != null && server.isSingleplayer()) {
+            player.sendMessage(new StringTextComponent(
+                    "§c[MMS] La banque est désactivée en solo pour éviter la duplication d'émeraudes."),
+                    player.getUUID());
+            return true;
+        }
+        return false;
+    }
+
     public static void refundOfflineIfAny(ServerPlayerEntity player) {
         MinecraftServer server = player.getServer();
         if (server == null) return;
@@ -41,6 +53,7 @@ public final class EmeraldWalletManager {
     }
 
     public static void openOrRefreshBank(ServerPlayerEntity player, String feedbackMessage, boolean feedbackSuccess) {
+        if (rejectSingleplayerBankUse(player)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
 
@@ -84,6 +97,7 @@ public final class EmeraldWalletManager {
     }
 
     public static void depositEmeralds(ServerPlayerEntity player, int requestedAmount, boolean notifyBankGui) {
+        if (rejectSingleplayerBankUse(player)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
 
@@ -181,6 +195,7 @@ public final class EmeraldWalletManager {
     }
 
     public static void withdrawEmeralds(ServerPlayerEntity player, int amount, boolean notifyBankGui) {
+        if (rejectSingleplayerBankUse(player)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
 
@@ -262,6 +277,7 @@ public final class EmeraldWalletManager {
     }
 
     public static void checkPendingEmeralds(ServerPlayerEntity player, boolean manual, boolean notifyBankGui) {
+        if (manual && rejectSingleplayerBankUse(player)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
 

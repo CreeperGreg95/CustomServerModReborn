@@ -30,6 +30,12 @@ public class MotoGPBlocks {
     public static final RegistryObject<Item> PIT_LANE_PANEL_ITEM=ITEMS.register("pit_lane_panel",()->new BlockItem(PIT_LANE_PANEL.get(),new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
     public static final RegistryObject<TileEntityType<com.creepergreg.mmcustomservermod.motogp.tileentity.PitLanePanelTileEntity>> PIT_LANE_PANEL_TILE=TILE_ENTITIES.register("pit_lane_panel_tile",()->TileEntityType.Builder.of(com.creepergreg.mmcustomservermod.motogp.tileentity.PitLanePanelTileEntity::new,PIT_LANE_PANEL.get()).build(null));
 
+    public static final RegistryObject<Block> LONG_LAP_GATE = BLOCKS.register("long_lap_gate",
+            () -> new LongLapGateBlock(AbstractBlock.Properties.of(Material.PORTAL)
+                    .strength(-1.0f, 3600000.0f).noCollission().noOcclusion()));
+    public static final RegistryObject<Item> LONG_LAP_GATE_ITEM = ITEMS.register("long_lap_gate",
+            () -> new BlockItem(LONG_LAP_GATE.get(), new Item.Properties().tab(net.minecraft.item.ItemGroup.TAB_DECORATIONS)));
+
     public static final RegistryObject<Block> SECTOR_GATE = BLOCKS.register("sector_gate",
             () -> new SectorGateBlock(AbstractBlock.Properties.of(Material.PORTAL).strength(-1.0f, 3600000.0f).noCollission().noOcclusion()));
 

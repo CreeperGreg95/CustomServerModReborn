@@ -12,8 +12,26 @@ public class PenaltyManager {
     private static final Map<UUID, Integer> warnings = new HashMap<>();
     private static final Map<UUID, Integer> pendingLLP = new HashMap<>();
     private static final Map<UUID, Integer> lapsSinceLLPReceived = new HashMap<>();
+    private static final Map<UUID, Long> lastPitLaneIrregularityNanos = new HashMap<>();
     private static final Map<UUID, Double> postRaceTimePenalties = new HashMap<>();
     private static final Map<UUID, String> pilotNames = new HashMap<>();
+
+    public static boolean isRaceSessionType() {
+        String session = RaceSessionRules.normalize(GPManager.getCurrentSession());
+        return !session.isEmpty() && RaceStateManager.isRaceSession(session)
+                && !RaceStateManager.isTimedSession(session);
+    }
+
+    private static boolean raceSessionActive() {
+        return isRaceSessionType() && RaceStateManager.INSTANCE.getCurrentPhase() == RacePhase.RACE;
+    }
+
+    private static boolean canReceiveDuringLiveSession() {
+        String session = RaceSessionRules.normalize(GPManager.getCurrentSession());
+        return RaceStateManager.INSTANCE.getCurrentPhase() == RacePhase.RACE
+                && ("RACE".equals(session) || "SPRINT".equals(session)
+                || RaceStateManager.isTimedSession(session));
+    }
 
     private static void rememberPlayer(ServerPlayerEntity player) {
         if (player != null) {
@@ -31,7 +49,8 @@ public class PenaltyManager {
 
     /** Award a detected or admin-confirmed jump start: two LLPs. */
     public static void applyJumpStart(ServerPlayerEntity player) {
-        if (player == null || !GPManager.isHudVisible()) return;
+        if (player == null || !isRaceSessionType()
+                || RaceStateManager.INSTANCE.getCurrentPhase() != RacePhase.START_SEQUENCE) return;
         rememberPlayer(player);
         UUID id = player.getUUID();
         pendingLLP.merge(id, 2, Integer::sum);
@@ -42,7 +61,7 @@ public class PenaltyManager {
     }
 
     public static void addWarning(ServerPlayerEntity player) {
-        if (player == null || !GPManager.isHudVisible()) return;
+        if (player == null || !raceSessionActive()) return;
         rememberPlayer(player);
         UUID id = player.getUUID();
         int w = warnings.merge(id, 1, Integer::sum);
@@ -60,7 +79,7 @@ public class PenaltyManager {
     }
 
     public static void addLLP(ServerPlayerEntity player) {
-        if (player == null || !GPManager.isHudVisible()) return;
+        if (player == null || !raceSessionActive()) return;
         rememberPlayer(player);
         UUID id = player.getUUID();
         pendingLLP.merge(id, 1, Integer::sum);
@@ -69,8 +88,44 @@ public class PenaltyManager {
         RaceStateManager.INSTANCE.syncToAll();
     }
 
+    public static void trackLimitDuringLLP(ServerPlayerEntity player) {
+        if (player == null || !raceSessionActive()) return;
+        UUID id = player.getUUID();
+        int remaining = Math.max(0, 3 - lapsSinceLLPReceived.getOrDefault(id, 0));
+        String message = "§c§lBLACK FLAG / RETURN TO PIT LANE §r§c— Track limits durant le LLP : essai annulé. "
+                + remaining + " tour(s) restant(s) pour effectuer le LLP.";
+        player.sendMessage(new StringTextComponent(message), id);
+        RaceDirectionAnnouncements.llpTrackLimitAttempt(riderNumber(player), player.getName().getString(), remaining);
+    }
+
+    public static void addPitLaneIrregularityLLP(ServerPlayerEntity player) {
+        if (player == null || !canReceiveDuringLiveSession()) return;
+        rememberPlayer(player);
+        UUID id = player.getUUID();
+        long now = System.nanoTime();
+        long last = lastPitLaneIrregularityNanos.getOrDefault(id, Long.MIN_VALUE);
+        if (last != Long.MIN_VALUE && now - last < 10_000_000_000L) return;
+        lastPitLaneIrregularityNanos.put(id, now);
+        pendingLLP.merge(id, 1, Integer::sum);
+        lapsSinceLLPReceived.put(id, 0);
+        RaceDirectionAnnouncements.irregularPitLane(riderNumber(player), player.getName().getString());
+        player.sendMessage(new StringTextComponent("§c[MotoGP] Pit lane irregular entry/exit — 1 Long Lap Penalty"), id);
+        RaceStateManager.INSTANCE.syncToAll();
+    }
+
+    public static void addSpeedLimitLLP(ServerPlayerEntity player) {
+        if (player == null || !canReceiveDuringLiveSession()) return;
+        rememberPlayer(player);
+        UUID id = player.getUUID();
+        pendingLLP.merge(id, 1, Integer::sum);
+        lapsSinceLLPReceived.put(id, 0);
+        RaceDirectionAnnouncements.speedLimit(riderNumber(player), player.getName().getString());
+        player.sendMessage(new StringTextComponent("§c[MotoGP] Pit lane speed limit exceeded (30 B/s) — 1 Long Lap Penalty"), id);
+        RaceStateManager.INSTANCE.syncToAll();
+    }
+
     public static void validateLLP(ServerPlayerEntity player) {
-        if (player == null || !GPManager.isHudVisible()) return;
+        if (player == null || !raceSessionActive()) return;
         rememberPlayer(player);
         UUID id = player.getUUID();
         int currentPending = pendingLLP.getOrDefault(id, 0);
@@ -96,7 +151,7 @@ public class PenaltyManager {
      * Appelé par le gestionnaire de course dès qu'un pilote franchit la ligne d'arrivée d'un tour.
      */
     public static void onPlayerCompleteLap(ServerPlayerEntity player) {
-        if (player == null || !GPManager.isHudVisible()) return;
+        if (player == null || !raceSessionActive()) return;
         rememberPlayer(player);
         UUID id = player.getUUID();
         if (pendingLLP.getOrDefault(id, 0) > 0) {
@@ -133,6 +188,9 @@ public class PenaltyManager {
 
     public static Map<String, Integer> getAllPilotLlps() {
         Map<String, Integer> map = new HashMap<>();
+        // Les LLP sont conservées en mémoire pendant les séances chronométrées,
+        // mais ne sont affichées qu'en Sprint ou en Grand Prix.
+        if (!isRaceSessionType()) return map;
         for (Map.Entry<UUID, Integer> e : pendingLLP.entrySet()) {
             if (e.getValue() != null && e.getValue() > 0) {
                 String name = pilotNames.get(e.getKey());
@@ -164,10 +222,16 @@ public class PenaltyManager {
         RaceStateManager.INSTANCE.syncToAll();
     }
 
+    public static void resetWarningsOnly() {
+        warnings.clear();
+        RaceStateManager.INSTANCE.syncToAll();
+    }
+
     public static void resetAll() {
         pendingLLP.clear();
         warnings.clear();
         lapsSinceLLPReceived.clear();
+        lastPitLaneIrregularityNanos.clear();
         postRaceTimePenalties.clear();
     }
 }

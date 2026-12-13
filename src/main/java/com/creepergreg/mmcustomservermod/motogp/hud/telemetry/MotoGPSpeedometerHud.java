@@ -16,15 +16,10 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.Style;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.lang.reflect.Field;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class MotoGPSpeedometerHud implements IHudComponent {
 
     public static final MotoGPSpeedometerHud INSTANCE = new MotoGPSpeedometerHud();
@@ -36,14 +31,6 @@ public class MotoGPSpeedometerHud implements IHudComponent {
     public static ResourceLocation FONT_TEXT          = HudRenderUtils.FONT_SESSION;
 
     private static double smoothedSpeedBps = 0.0;
-
-    @SubscribeEvent
-    public static void onRenderOverlay(RenderGameOverlayEvent.Post event) {
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui) return;
-        INSTANCE.render(event.getMatrixStack(), mc, mc.font, event.getPartialTicks());
-    }
 
     @Override
     public boolean isVisible() {
