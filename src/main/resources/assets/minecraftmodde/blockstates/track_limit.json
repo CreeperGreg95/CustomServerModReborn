@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "color=white": {
+      "model": "minecraftmodde:block/track_limit_white"
+    },
+    "color=red": {
+      "model": "minecraftmodde:block/track_limit_red"
+    },
+    "color=green": {
+      "model": "minecraftmodde:block/track_limit_green"
+    },
+    "color=blue": {
+      "model": "minecraftmodde:block/track_limit_blue"
+    },
+    "color=yellow": {
+      "model": "minecraftmodde:block/track_limit_yellow"
+    },
+    "color=orange": {
+      "model": "minecraftmodde:block/track_limit_orange"
+    },
+    "color=purple": {
+      "model": "minecraftmodde:block/track_limit_purple"
+    },
+    "color=black": {
+      "model": "minecraftmodde:block/track_limit_black"
+    },
+    "color=light_blue": {
+      "model": "minecraftmodde:block/track_limit_light_blue"
+    },
+    "color=lime": {
+      "model": "minecraftmodde:block/track_limit_lime"
+    },
+    "color=pink": {
+      "model": "minecraftmodde:block/track_limit_pink"
+    },
+    "color=cyan": {
+      "model": "minecraftmodde:block/track_limit_cyan"
+    },
+    "color=magenta": {
+      "model": "minecraftmodde:block/track_limit_magenta"
+    },
+    "color=brown": {
+      "model": "minecraftmodde:block/track_limit_brown"
+    },
+    "color=gray": {
+      "model": "minecraftmodde:block/track_limit_gray"
+    },
+    "color=light_gray": {
+      "model": "minecraftmodde:block/track_limit_light_gray"
+    }
+  }
+}

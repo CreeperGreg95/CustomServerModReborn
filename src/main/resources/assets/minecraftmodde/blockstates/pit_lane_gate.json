@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "entry=true": {
+      "model": "minecraftmodde:block/pit_lane_entry"
+    },
+    "entry=false": {
+      "model": "minecraftmodde:block/pit_lane_exit"
+    }
+  }
+}
