@@ -24,7 +24,7 @@ public class FlagBannerHud implements IHudComponent {
 
     @Override
     public boolean isVisible() {
-        if (!ClientRaceData.hudVisible) return false;
+        if (!ClientRaceData.hudVisible || !ClientRaceData.isSessionActive()) return false;
         String flag = ClientRaceData.activeFlag != null ? ClientRaceData.activeFlag.toUpperCase() : "OFF";
         return !flag.equals("OFF") || animProgress > 0.01f;
     }

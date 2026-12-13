@@ -32,5 +32,6 @@
   "block.minecraftmodde.broadcast_camera": "Circuit camera",
   "item.minecraftmodde.broadcast_linker": "Broadcast linker",
   "block.minecraftmodde.pit_lane_gate": "Pit lane gate",
+  "block.minecraftmodde.long_lap_gate": "Long Lap Penalty validation gate",
   "block.minecraftmodde.pit_lane_panel": "Pit lane signal panel"
 }

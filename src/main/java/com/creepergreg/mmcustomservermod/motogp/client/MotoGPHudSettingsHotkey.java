@@ -17,8 +17,8 @@ public final class MotoGPHudSettingsHotkey {
 
     @SubscribeEvent
     public static void onKey(InputEvent.KeyInputEvent event) {
-        if (event.getKey() != GLFW.GLFW_KEY_F8 || event.getAction() != GLFW.GLFW_PRESS) return;
         Minecraft mc = Minecraft.getInstance();
+        if (event.getKey() != GLFW.GLFW_KEY_F8 || event.getAction() != GLFW.GLFW_PRESS) return;
         if (mc.player == null || mc.screen != null) return;
         openNextTick = true;
     }

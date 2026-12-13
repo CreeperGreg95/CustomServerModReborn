@@ -7,7 +7,7 @@ public final class RaceSessionRules {
   if(session==null) return "";
   String s=session.trim().toUpperCase(Locale.ROOT).replace(" ","_");
   switch(s) {
-   case "GPRAC": case "RAC": return "RACE";
+   case "GPRAC": case "RAC": case "GP": case "GRAND_PRIX": return "RACE";
    case "SPR": return "SPRINT";
    case "WUP": return "WARM_UP";
    case "NONE": case "CLEAR": return "";

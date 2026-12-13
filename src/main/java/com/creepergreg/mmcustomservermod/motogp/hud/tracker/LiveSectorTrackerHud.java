@@ -34,9 +34,11 @@ public class LiveSectorTrackerHud implements IHudComponent {
         long now = System.currentTimeMillis();
         boolean isPaused = mc.isPaused();
         boolean isRedFlag = ClientRaceData.activeFlag != null && ClientRaceData.activeFlag.toUpperCase().contains("RED");
-        boolean isLapCancelled = "LAP CANCELLED".equals(ClientRaceData.currentLapTimeFormatted) || isRedFlag;
+        boolean invalidLap = "LAP INVALID".equals(ClientRaceData.currentLapTimeFormatted);
+        boolean isLapCancelled = invalidLap || "LAP CANCELLED".equals(ClientRaceData.currentLapTimeFormatted) || isRedFlag;
 
-        boolean isSessionFinished = (ClientRaceData.phase == RacePhase.FINISH) || (ClientRaceData.phase == RacePhase.IDLE);
+        boolean isSessionFinished = ClientRaceData.phase == RacePhase.IDLE
+                || (ClientRaceData.phase == RacePhase.FINISH && ClientRaceData.currentLapStartTime == 0);
         if (isSessionFinished) {
             ClientRaceData.currentLapStartTime = 0;
             ClientRaceData.currentLapTimeFormatted = "0:00.000";
@@ -72,7 +74,7 @@ public class LiveSectorTrackerHud implements IHudComponent {
         String timeStr;
         if (isSessionFinished || "LAP CANCELLED".equals(ClientRaceData.currentLapTimeFormatted)) {
             timeStr = "0:00.000";
-        } else if (ClientRaceData.currentLapTimeFormatted != null && !ClientRaceData.currentLapTimeFormatted.isEmpty()) {
+        } else if (!invalidLap && ClientRaceData.currentLapTimeFormatted != null && !ClientRaceData.currentLapTimeFormatted.isEmpty()) {
             timeStr = ClientRaceData.currentLapTimeFormatted;
         } else if (ClientRaceData.currentLapStartTime > 0) {
             long currentRef = isPaused ? pauseStartTimestamp : (isRedFlag ? redFlagStartTimestamp : now);

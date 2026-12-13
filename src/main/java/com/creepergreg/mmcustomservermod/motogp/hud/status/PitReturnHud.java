@@ -8,7 +8,7 @@ import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.AbstractGui;
 import net.minecraft.util.text.*;
 public final class PitReturnHud implements IHudComponent {
- public boolean isVisible(){return ClientRaceData.hudVisible && (ClientRaceData.disqualified || ClientRaceData.pitReturnSeconds>0);}
+ public boolean isVisible(){return ClientRaceData.hudVisible && (ClientRaceData.disqualified ? System.nanoTime()-ClientRaceData.blackFlagUntil<0 : ClientRaceData.pitReturnSeconds>0);}
  public void render(MatrixStack ms,Minecraft mc,FontRenderer font,float partialTicks){
   if(!isVisible())return;int sec=ClientRaceData.pitReturnSeconds;
   String label=ClientRaceData.disqualified?"BLACK FLAG — DISQUALIFIED":"RETURN TO PIT LANE  "+String.format("%02d:%02d",sec/60,sec%60);

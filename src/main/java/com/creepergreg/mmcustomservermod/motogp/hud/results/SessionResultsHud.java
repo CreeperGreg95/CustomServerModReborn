@@ -42,10 +42,7 @@ public class SessionResultsHud implements IHudComponent {
     private static final int C_WHITE       = 0xFFFFFFFF;
 
     private static boolean active = false;
-    private static boolean alreadyShownForThisSession = false;
-
     private static final long ENTER_DURATION_MS   = 800L;
-    private static final long EXIT_DURATION_MS    = 800L;
     private static final long PAGE_SWAP_TIME_MS   = 60_000L;
     private static final long PAGE_TRANS_HALF_MS  = 600L;
 
@@ -66,12 +63,9 @@ public class SessionResultsHud implements IHudComponent {
     }
 
     public static void show(boolean force) {
-        if (!force && (active || alreadyShownForThisSession)) {
-            return;
-        }
+        if (!force && active) return;
 
         active = true;
-        alreadyShownForThisSession = true;
         activeElapsedMs = 0L;
         lastFrameTime = System.currentTimeMillis();
         MotoGPAudioManager.playNoLive();
@@ -84,27 +78,12 @@ public class SessionResultsHud implements IHudComponent {
         MotoGPAudioManager.stopAll(0.08F);
     }
 
-    public static long getTotalDisplayDurationMs() {
-        String sess = ClientRaceData.session != null ? ClientRaceData.session : "";
-        return isRaceSession(sess) ? 120_000L : 60_000L;
-    }
-
     public static boolean isResultsActive() {
-        if (!active) return false;
-        long totalDuration = getTotalDisplayDurationMs();
-        if (activeElapsedMs > totalDuration) {
-            active = false;
-            MotoGPAudioManager.stopAll(0.05f);
-            return false;
-        }
-        return true;
+        return active;
     }
 
     @Override
     public boolean isVisible() {
-        if (ClientRaceData.phase != RacePhase.FINISH) {
-            alreadyShownForThisSession = false;
-        }
         return isResultsActive();
     }
 
@@ -124,14 +103,6 @@ public class SessionResultsHud implements IHudComponent {
             activeElapsedMs += delta;
         }
 
-        long totalDuration = getTotalDisplayDurationMs();
-
-        if (activeElapsedMs > totalDuration) {
-            active = false;
-            MotoGPAudioManager.stopAll(0.05f);
-            return;
-        }
-
         String sess = ClientRaceData.session != null ? ClientRaceData.session : "";
         boolean isTimed = isTimedSession(sess);
         boolean isRace  = isRaceSession(sess);
@@ -141,18 +112,11 @@ public class SessionResultsHud implements IHudComponent {
         float windowAlpha = 1.0f;
         float contentOffsetX = 0.0f;
 
-        long exitStartTime = totalDuration - EXIT_DURATION_MS;
-
         if (activeElapsedMs < ENTER_DURATION_MS) {
             float p = (float) activeElapsedMs / (float) ENTER_DURATION_MS;
             float eased = HudAnimationController.easeOutCubic(p);
             windowAlpha = eased;
             contentOffsetX = (1.0f - eased) * -screenW;
-        } else if (activeElapsedMs > exitStartTime) {
-            float p = (float) (activeElapsedMs - exitStartTime) / (float) EXIT_DURATION_MS;
-            float eased = HudAnimationController.easeInCubic(p);
-            windowAlpha = 1.0f - eased;
-            contentOffsetX = eased * screenW;
         }
 
         float pageOffsetX = 0.0f;
@@ -459,12 +423,13 @@ public class SessionResultsHud implements IHudComponent {
             font.draw(ms, nameComp, 0, 0, colorWithAlpha(C_WHITE, alpha));
             ms.popPose();
 
+            String timeGap = getPilotTimeOrGap(pilotRaw, i, isTimed);
             if (isStandings) {
-                double totalPts = getPointsForPosition(i + 1, isSprint);
+                double totalPts = "DSQ".equals(timeGap) ? 0 : getPointsForPosition(i + 1, isSprint);
                 StringTextComponent champPts = new StringTextComponent(formatPoints(totalPts) + " PTS");
                 champPts.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
                 font.draw(ms, champPts, xPoints, rowY + (rowH - 10) / 2f, colorWithAlpha(C_WHITE, alpha));
-            } else if (!isTimed && xPoints > 0) {
+            } else if (!isTimed && xPoints > 0 && !"DSQ".equals(timeGap)) {
                 double pts = getPointsForPosition(i + 1, isSprint);
                 if (pts > 0) {
                     StringTextComponent ptsComp = new StringTextComponent("+" + formatPoints(pts));
@@ -474,12 +439,11 @@ public class SessionResultsHud implements IHudComponent {
             }
 
             if (xTime > 0) {
-                String timeGap = getPilotTimeOrGap(pilotRaw, i, isTimed);
                 StringTextComponent timeComp = new StringTextComponent(timeGap);
                 timeComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
 
                 int timeColor = C_WHITE;
-                if (timeGap.equals("DNF") || timeGap.equals("DNS") || timeGap.equals("NC")) {
+                if (timeGap.equals("DSQ") || timeGap.equals("DNF") || timeGap.equals("DNS") || timeGap.equals("NC")) {
                     timeColor = 0xFFFFAA00;
                 }
 
@@ -499,6 +463,7 @@ public class SessionResultsHud implements IHudComponent {
 
         if (status != null && !status.isEmpty()) {
             String upper = status.toUpperCase().trim();
+            if (upper.equals("DSQ")) return "DSQ";
             if (upper.contains("DNS")) return (index == 0 && !isTimed) ? "WINNER" : "DNS";
             if (upper.contains("DNF") || upper.contains("OUT") || upper.contains("CRASH")) return "DNF";
             if (upper.contains("NC"))  return "NC";

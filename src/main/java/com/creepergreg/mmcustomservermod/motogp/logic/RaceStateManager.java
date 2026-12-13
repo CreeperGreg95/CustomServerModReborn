@@ -160,10 +160,13 @@ public class RaceStateManager {
     }
 
     public void startPlanning(String category, String gpName, int totalLaps, int waitSighting, int waitGrid) {
+        String selectedSession = GPManager.getCurrentSession();
+        if (selectedSession == null || selectedSession.trim().isEmpty() || !isRaceSession(selectedSession)) {
+            return;
+        }
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         // Load the current world's NBT BEFORE changing singleton state.
         if (server != null) GPData.get(server.overworld());
-        if (!isRaceSession(GPManager.getCurrentSession())) GPManager.setSession("RACE");
         GPManager.setCategory(category);
         GPManager.setHashtag(gpName);
         this.totalLaps = Math.max(1, totalLaps);
@@ -195,11 +198,14 @@ public class RaceStateManager {
         if (server != null) GPManager.inviteAll(server);
         RaceDirectionManager.get().newRace(this.totalLaps, server == null ? null : server.overworld(), activeRaceId);
         SectorManager.resetAllTimings();
-        PenaltyManager.resetAll();
+        // Les LLP attribuées pendant les séances chronométrées restent en attente
+        // et ne deviennent visibles/servables qu'en Sprint ou Grand Prix.
+        PenaltyManager.resetWarningsOnly();
         setPhase(RacePhase.BROADCAST_START);
     }
 
     public void startTimedSession(int startsInSec, int durationSec) {
+        if (!isTimedSession(GPManager.getCurrentSession())) return;
         this.waitingSightingSec = startsInSec;
         this.sessionDurationSec = durationSec > 0 ? durationSec : 900;
         this.phaseTimeRemaining = startsInSec;
@@ -216,8 +222,9 @@ public class RaceStateManager {
         this.confirmStartTimer.stop();
         this.raceProgressMap.clear();
         this.simulatedRivalNames.clear();
+        RaceSafetyManager.resetForRace();
         SectorManager.resetAllTimings();
-        PenaltyManager.resetAll();
+        PenaltyManager.resetWarningsOnly();
         setPhase(RacePhase.WAITING_SIGHTING);
     }
 
@@ -260,7 +267,7 @@ public class RaceStateManager {
         GPManager.enableHudForRace(server == null ? null : server.overworld());
         clearPreviousResults(server);
         SectorManager.resetAllTimings();
-        PenaltyManager.resetAll();
+        PenaltyManager.resetWarningsOnly();
         restartRun = false;
         setPhase(RacePhase.START_SEQUENCE);
     }
@@ -338,9 +345,9 @@ public class RaceStateManager {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null || currentPhase != RacePhase.WARMUP_LAP || startConfirmed) return false;
         this.startConfirmed = true;
-        this.phaseTimeRemaining = 0;
         this.phaseTimer.stop();
         this.confirmStartTimer.startSeconds(2);
+        this.phaseTimeRemaining = this.confirmStartTimer.getRemainingSecondsCeil();
         broadcastChatMessage(server, "§a§l[MotoGP] DÉPART CONFIRMÉ ! Lancement des feux dans 2 secondes...");
         GPData.markDirty(server.overworld());
         syncToAll();
@@ -532,6 +539,9 @@ public class RaceStateManager {
             }
         }
         this.currentPhase = newPhase;
+        if (newPhase != RacePhase.IDLE && newPhase != RacePhase.FINISH) {
+            BroadcastPresentation.resumeBroadcast();
+        }
         this.startConfirmed = false;
         this.warmupTimeoutNotified = false;
         this.confirmStartTimer.stop();
@@ -597,7 +607,7 @@ public class RaceStateManager {
             }
             // Clients join only the real RACE HUD after Lights Out.
             // Also repairs a hidden HUD if it was turned off during pre-grid.
-            if (isRaceSession(GPManager.getCurrentSession())) {
+            if (isRaceSession(GPManager.getCurrentSession()) || isTimedSession(GPManager.getCurrentSession())) {
                 GPManager.enableHudForRace(server == null ? null : server.overworld());
             }
             JumpStartDetector.stop();
@@ -614,8 +624,8 @@ public class RaceStateManager {
             if (isTimed) {
                 this.phaseTimeRemaining = this.sessionDurationSec;
                 this.phaseTimer.startSeconds(this.sessionDurationSec);
-                this.greenFlagTimerSec = 20;
-                this.greenFlagTimer.startSeconds(20);
+                this.greenFlagTimerSec = 5;
+                this.greenFlagTimer.startSeconds(5);
                 broadcastChatMessage(server, "§a§l[MotoGP] DRAPEAU VERT ! Début de la séance (" + (sessionDurationSec / 60) + " min).");
                 if (server != null) {
                     CircuitFlagManager.setCircuitFlag(server.overworld(), cleanCircuit, FlagPanelTileEntity.FlagState.GREEN_FLASHING);
@@ -626,8 +636,8 @@ public class RaceStateManager {
                 this.lapsRemaining = this.totalLaps;
                 this.lapsCompleted.clear();
                 this.raceProgressMap.clear();
-                this.greenFlagTimerSec = 15;
-                this.greenFlagTimer.startSeconds(15);
+                this.greenFlagTimerSec = 5;
+                this.greenFlagTimer.startSeconds(5);
                 broadcastChatMessage(server, "§a§l[MotoGP] LIGHTS OUT ! DÉPART DE LA COURSE !");
                 if (server != null) {
                     CircuitFlagManager.setCircuitFlag(server.overworld(), cleanCircuit, FlagPanelTileEntity.FlagState.GREEN_FLASHING);
@@ -746,7 +756,13 @@ public class RaceStateManager {
         if (currentPhase == RacePhase.WARMUP_LAP) {
             if (startConfirmed) {
                 confirmStartTimer.resume();
-                if (confirmStartTimer.getRemainingSecondsCeil() <= 0) {
+                int newSec = confirmStartTimer.getRemainingSecondsCeil();
+                if (newSec != phaseTimeRemaining) {
+                    phaseTimeRemaining = newSec;
+                    GPData.markDirty(server.overworld());
+                    syncToAll();
+                }
+                if (newSec <= 0) {
                     confirmStartTimer.stop();
                     startConfirmed = false;
                     setPhase(RacePhase.START_SEQUENCE);
@@ -792,14 +808,8 @@ public class RaceStateManager {
                 finishCooldownSec = elapsedSec;
                 GPData.markDirty(server.overworld());
             }
-            if (!finishResultsSent && elapsedSec >= 30) {
-                finishResultsSent = true;
-                BroadcastPresentation.results(true);
-                broadcastChatMessage(server, "§6[MotoGP] Fin de séance : Affichage officiel des résultats broadcast.");
-            }
             if (remSec <= 0) {
                 finishTimer.stop();
-                BroadcastPresentation.results(false);
                 setPhase(RacePhase.IDLE);
             }
         }
@@ -922,6 +932,18 @@ public class RaceStateManager {
         }
     }
 
+    public boolean pitLaneOpen() {
+        return !CircuitFlagManager.isRedFlagActive() && !isPaused && restartCountdownSec <= 0
+                && (currentPhase == RacePhase.SIGHTING_LAP && phaseTimeRemaining > 0
+                || (currentPhase == RacePhase.RACE && (!isTimedSession(GPManager.getCurrentSession())
+                || phaseTimeRemaining > 0)));
+    }
+
+    private String liveBadge(UUID id, String time) {
+        if (RaceSafetyManager.isDisqualified(id)) return "DSQ";
+        return RaceSafetyManager.inPits(id) ? "PIT:" + time : time;
+    }
+
     public List<String> getLiveLeaderboardStrings() {
         boolean isTimed = isTimedSession(GPManager.getCurrentSession());
 
@@ -946,14 +968,14 @@ public class RaceStateManager {
                     long diff = lap - bestLap;
                     badge = "+" + String.format(Locale.US, "%.3f", diff / 1000.0);
                 }
-                result.add(name + "|" + badge);
+                result.add(name + "|" + liveBadge(u, badge));
             }
 
             for (String raw : GPManager.getRegisteredPilotNames()) {
                 String clean = raw.replaceAll("^[0-9]+\\s+", "").split("\\|")[0].trim();
                 boolean alreadyIn = result.stream().anyMatch(s -> s.split("\\|")[0].trim().equalsIgnoreCase(clean));
                 if (!alreadyIn) {
-                    result.add(clean + "|NC");
+                    result.add(clean + "|" + liveBadge(findUUIDByName(server, clean), "NC"));
                 }
             }
             return result.isEmpty() ? GPManager.getRegisteredPilotNames() : result;
@@ -1025,7 +1047,7 @@ public class RaceStateManager {
                     }
                 }
             }
-            result.add(p.name + "|" + (RaceSafetyManager.isDisqualified(p.uuid)?"DSQ":badge));
+            result.add(p.name + "|" + liveBadge(p.uuid, badge));
         }
         return result;
     }
@@ -1113,8 +1135,9 @@ public class RaceStateManager {
             if (e.getValue().equalsIgnoreCase(name)) return e.getKey();
         }
         if (server != null && server.getPlayerList() != null) {
-            ServerPlayerEntity p = server.getPlayerList().getPlayerByName(name);
-            if (p != null) return p.getUUID();
+            for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
+                if (p.getName().getString().equalsIgnoreCase(name)) return p.getUUID();
+            }
         }
         return null;
     }
@@ -1230,7 +1253,7 @@ public class RaceStateManager {
                         GPManager.isTowerRequested(),
                         rankedPilots,
                         GPManager.getAllCustomPilotNumbers(),
-                        CircuitFlagManager.getCircuitFlag(GPManager.getCurrentHashtag()).name(),
+                        CircuitFlagManager.getDisplayedCircuitFlag(GPManager.getCurrentHashtag()).name(),
                         this.restartCountdownSec,
                         this.startConfirmed,
                         PenaltyManager.getAllPilotWarnings(),
