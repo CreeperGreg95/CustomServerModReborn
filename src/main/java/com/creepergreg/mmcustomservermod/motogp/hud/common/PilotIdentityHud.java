@@ -38,7 +38,10 @@ public final class PilotIdentityHud {
         return luminance > 0.179 ? 0xFF000000 : 0xFFFFFFFF;
     }
 
+    private static final java.util.Map<Integer,Integer> CUSTOM_COLOURS = new java.util.HashMap<>();
+    public static void setColours(java.util.Map<Integer,Integer> colours) { CUSTOM_COLOURS.clear(); CUSTOM_COLOURS.putAll(colours); }
     public static int colour(int number) {
+        if (CUSTOM_COLOURS.containsKey(number)) return CUSTOM_COLOURS.get(number);
         switch (number) {
             case 93: case 63: case 51: return 0xFFD00010;
             case 37: case 33: case 44: return 0xFFE85B00;

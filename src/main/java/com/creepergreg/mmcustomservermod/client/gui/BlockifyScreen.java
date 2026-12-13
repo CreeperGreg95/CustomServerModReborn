@@ -31,14 +31,15 @@ public class BlockifyScreen extends Screen {
     private boolean draggingVolume = false;
     private double previewSeconds = 0;
 
+    private int claimBtnX1 = -1, claimBtnX2 = -1;
 
-    private static final int COLOR_BG = 0xFF000000;
-    private static final int COLOR_PANEL = 0xFF121212;
-    private static final int COLOR_CARD = 0xFF181818;
-    private static final int COLOR_CARD_HOVER = 0xFF282828;
+    private static final int COLOR_BG = 0xFF080B0D;
+    private static final int COLOR_PANEL = 0xFF11171A;
+    private static final int COLOR_CARD = 0xFF192126;
+    private static final int COLOR_CARD_HOVER = 0xFF263138;
     private static final int COLOR_GREEN = 0xFF1ED760;
     private static final int COLOR_MUTED = 0xFFB3B3B3;
-    private static final int COLOR_LYRICS_BG = 0xFF4A080E;
+    private static final int COLOR_LYRICS_BG = 0xFF173B2C;
 
     public BlockifyScreen() {
         super(new StringTextComponent("Blockify - Web Player"));
@@ -48,9 +49,15 @@ public class BlockifyScreen extends Screen {
     protected void init() {
         super.init();
         loadTracks("", 0, "Catalogue officiel");
-        BlockifyApiClient.fetchAlbums().thenAccept(albs -> this.cachedAlbums = albs);
-        String player = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getName().getString() : "";
-        BlockifyApiClient.fetchPlaylists(player).thenAccept(pls -> this.cachedPlaylists = pls);
+        BlockifyApiClient.fetchAlbums().thenAccept(albs -> this.minecraft.execute(() -> this.cachedAlbums = albs));
+        String player = getPlayerName();
+        BlockifyApiClient.fetchPlaylists(player).thenAccept(pls -> this.minecraft.execute(() -> this.cachedPlaylists = pls));
+    }
+
+    private String getPlayerName() {
+        return Minecraft.getInstance().player != null
+                ? Minecraft.getInstance().player.getGameProfile().getName()
+                : "";
     }
 
     private void loadTracks(String filterType, int filterId, String name) {
@@ -59,10 +66,9 @@ public class BlockifyScreen extends Screen {
         this.activeFilterName = name;
         this.trackScrollOffset = 0;
 
-        String player = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getName().getString() : "";
-        BlockifyApiClient.fetchTracks(player, filterType, filterId).thenAccept(tracks -> {
-            BlockifyAudioPlayer.INSTANCE.setCachedTracks(tracks);
-        });
+        BlockifyApiClient.fetchTracks(getPlayerName(), filterType, filterId).thenAccept(tracks ->
+                this.minecraft.execute(() -> BlockifyAudioPlayer.INSTANCE.setCachedTracks(tracks))
+        );
     }
 
     @Override
@@ -73,8 +79,8 @@ public class BlockifyScreen extends Screen {
         int bottomPlayerH = bottomPlayerHeight();
         int mainAreaH = this.height - topBarH - bottomPlayerH;
 
-        int leftSidebarW = Math.max(90, (int)(this.width * 0.18));
-        int rightSidebarW = Math.max(115, (int)(this.width * 0.24));
+        int leftSidebarW = Math.max(90, (int) (this.width * 0.18));
+        int rightSidebarW = rightSidebarWidth();
         int centerW = this.width - leftSidebarW - rightSidebarW - 8;
 
         renderTopBar(matrix, 0, 0, this.width, topBarH);
@@ -93,7 +99,7 @@ public class BlockifyScreen extends Screen {
             renderTracksView(matrix, centerX, centerY, centerW, mainAreaH - 4, mouseX, mouseY);
         }
 
-        renderRightSidebar(matrix, this.width - rightSidebarW - 4, topBarH + 2, rightSidebarW, mainAreaH - 4);
+        if (rightSidebarW > 0) renderRightSidebar(matrix, this.width - rightSidebarW - 4, topBarH + 2, rightSidebarW, mainAreaH - 4);
         renderBottomPlayer(matrix, 0, this.height - bottomPlayerH, this.width, bottomPlayerH, mouseX, mouseY);
 
         super.render(matrix, mouseX, mouseY, partialTicks);
@@ -103,15 +109,19 @@ public class BlockifyScreen extends Screen {
         fill(matrix, x, y, x + w, y + h, COLOR_BG);
         this.font.draw(matrix, "Blockify", x + 10, y + 8, COLOR_GREEN);
 
-        // Onglets sans émojis cassés
-        int tabX = x + 70;
+        int tabX = x + 65;
         drawTabButton(matrix, "Titres", tabX, y + 5, currentTab == ViewTab.TRACKS);
-        drawTabButton(matrix, "Albums", tabX + 45, y + 5, currentTab == ViewTab.ALBUMS);
-        drawTabButton(matrix, "Playlists", tabX + 95, y + 5, currentTab == ViewTab.PLAYLISTS);
-        drawTabButton(matrix, "Paroles", tabX + 155, y + 5, currentTab == ViewTab.LYRICS);
+        drawTabButton(matrix, "Albums", tabX + 42, y + 5, currentTab == ViewTab.ALBUMS);
+        drawTabButton(matrix, "Playlists", tabX + 90, y + 5, currentTab == ViewTab.PLAYLISTS);
+        drawTabButton(matrix, "Paroles", tabX + 148, y + 5, currentTab == ViewTab.LYRICS);
 
-        String user = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getName().getString() : "Joueur";
-        this.font.draw(matrix, TextFormatting.WHITE + user, w - this.font.width(user) - 12, y + 8, 0xFFFFFF);
+        String user = getPlayerName();
+        if (user.isEmpty()) user = "Joueur";
+        int userW = this.font.width(user);
+        int userX = w - userW - 10;
+        this.font.draw(matrix, TextFormatting.WHITE + user, userX, y + 8, 0xFFFFFF);
+
+        claimBtnX1 = claimBtnX2 = -1;
     }
 
     private void drawTabButton(MatrixStack matrix, String label, int x, int y, boolean active) {
@@ -122,29 +132,32 @@ public class BlockifyScreen extends Screen {
 
     private void renderLeftSidebar(MatrixStack matrix, int x, int y, int w, int h, int mouseX, int mouseY) {
         fill(matrix, x, y, x + w, y + h, COLOR_PANEL);
-        this.font.draw(matrix, TextFormatting.BOLD + "Bibliotheque", x + 8, y + 8, COLOR_MUTED);
+        this.font.draw(matrix, TextFormatting.BOLD + "Bibliothèque", x + 8, y + 8, COLOR_MUTED);
 
-        boolean isLikedHovered = mouseX >= x + 4 && mouseX <= x + w - 4 && mouseY >= y + 24 && mouseY <= y + 46;
-        fill(matrix, x + 4, y + 24, x + w - 4, y + 46, isLikedHovered ? COLOR_CARD_HOVER : COLOR_CARD);
-        this.font.draw(matrix, "Titres favoris", x + 8, y + 30, 0xFFFFFF);
+        boolean isAllHovered = mouseX >= x + 4 && mouseX <= x + w - 4 && mouseY >= y + 24 && mouseY <= y + 44;
+        fill(matrix, x + 4, y + 24, x + w - 4, y + 44, isAllHovered ? COLOR_CARD_HOVER : COLOR_CARD);
+        this.font.draw(matrix, font.plainSubstrByWidth("Tout le catalogue", w-16), x + 8, y + 30, 0xFFFFFF);
 
-        this.font.draw(matrix, activeFilterName, x + 8, y + 56, COLOR_GREEN);
+        boolean isLikedHovered = mouseX >= x + 4 && mouseX <= x + w - 4 && mouseY >= y + 48 && mouseY <= y + 68;
+        fill(matrix, x + 4, y + 48, x + w - 4, y + 68, isLikedHovered ? COLOR_CARD_HOVER : COLOR_CARD);
+        this.font.draw(matrix, "Titres favoris", x + 8, y + 54, 0xFFFFFF);
+
+        this.font.draw(matrix, font.plainSubstrByWidth(activeFilterName, w - 16), x + 8, y + 78, COLOR_GREEN);
     }
 
     private void renderTracksView(MatrixStack matrix, int x, int y, int w, int h, int mouseX, int mouseY) {
         fill(matrix, x, y, x + w, y + h, COLOR_PANEL);
 
-        fill(matrix, x, y, x + w, y + 28, 0xFF142E22);
-        this.font.draw(matrix, TextFormatting.BOLD + activeFilterName, x + 10, y + 6, 0xFFFFFF);
-        this.font.draw(matrix, TextFormatting.GRAY + "Cliquez pour lancer en streaming direct", x + 10, y + 17, COLOR_MUTED);
+        fillGradient(matrix, x, y, x + w, y + 28, 0xFF20563A, COLOR_PANEL);
+        this.font.draw(matrix, TextFormatting.BOLD + font.plainSubstrByWidth(activeFilterName, Math.max(20,w-20)), x + 10, y + 6, 0xFFFFFF);
+        this.font.draw(matrix, TextFormatting.GRAY + font.plainSubstrByWidth("Votre musique, dans Minecraft", Math.max(20,w-20)), x + 10, y + 17, COLOR_MUTED);
 
         int tableHeaderY = y + 32;
         fill(matrix, x + 6, tableHeaderY, x + w - 6, tableHeaderY + 12, 0xFF1A1A1A);
 
-        // Colonnes calculées pour ne JAMAIS se chevaucher
         int colNumX = x + 10;
         int colTitleX = x + 26;
-        int colArtistX = x + (int)(w * 0.44);
+        int colArtistX = x + (int) (w * 0.44);
         int colDurX = x + w - 75;
         int colPlaysX = x + w - 38;
 
@@ -172,21 +185,22 @@ public class BlockifyScreen extends Screen {
 
             fill(matrix, x + 6, rowY, x + w - 6, rowY + rowH - 2, isCurrent ? 0xFF1C3A27 : (isHovered ? COLOR_CARD_HOVER : COLOR_CARD));
 
-            this.font.draw(matrix, isHovered ? ">" : String.valueOf(i + 1), colNumX, rowY + 4, isCurrent ? COLOR_GREEN : COLOR_MUTED);
+            if (isCurrent && BlockifyAudioPlayer.INSTANCE.isPlaying()) {
+                for(int bar=0;bar<3;bar++) {
+                    int level=2+(int)((Math.sin(System.currentTimeMillis()/140.0+bar*1.7)+1)*3);
+                    fill(matrix,colNumX+bar*3,rowY+12-level,colNumX+bar*3+2,rowY+12,COLOR_GREEN);
+                }
+            } else this.font.draw(matrix, isHovered ? ">" : String.valueOf(i + 1), colNumX, rowY + 4, isCurrent ? COLOR_GREEN : COLOR_MUTED);
 
-            String title = font.plainSubstrByWidth(t.title, (int)(w * 0.32));
+            String title = font.plainSubstrByWidth(t.title != null ? t.title : "Sans titre", (int) (w * 0.32));
             this.font.draw(matrix, title, colTitleX, rowY + 4, isCurrent ? COLOR_GREEN : 0xFFFFFF);
 
-            // Largeur de l'artiste limitée pour ne pas déborder sur la durée
-            String artist = font.plainSubstrByWidth(t.composer, (int)(w * 0.20));
+            String artist = font.plainSubstrByWidth(t.composer != null ? t.composer : "", (int) (w * 0.20));
             this.font.draw(matrix, artist, colArtistX, rowY + 4, COLOR_MUTED);
 
             String badge = "";
-            if (t.is_premium) {
-                badge = TextFormatting.GREEN + " [V]";
-            } else if (t.is_unregistered) {
-                badge = TextFormatting.DARK_GRAY + " [?]";
-            }
+            if (t.is_premium) badge += TextFormatting.GREEN + " [V]";
+            if (t.is_liked) badge += TextFormatting.RED + " *";
             if (!badge.isEmpty()) {
                 this.font.draw(matrix, badge, colArtistX + font.width(artist), rowY + 4, 0xFFFFFF);
             }
@@ -210,8 +224,13 @@ public class BlockifyScreen extends Screen {
             boolean isHovered = mouseX >= x + 10 && mouseX <= x + w - 10 && mouseY >= cardY && mouseY <= cardY + 22;
             fill(matrix, x + 10, cardY, x + w - 10, cardY + 22, isHovered ? COLOR_CARD_HOVER : COLOR_CARD);
 
-            this.font.draw(matrix, "[Album] " + alb.get("title").getAsString(), x + 16, cardY + 4, 0xFFFFFF);
-            this.font.draw(matrix, TextFormatting.GRAY + alb.get("user").getAsString() + " • " + alb.get("tracks_count").getAsInt() + " titre(s)", x + 16, cardY + 13, COLOR_MUTED);
+            String title = getString(alb, "title", "Album");
+            String user = getString(alb, "user", "Inconnu");
+            int count = getInt(alb, "tracks_count", -1);
+
+            this.font.draw(matrix, "[Album] " + title, x + 16, cardY + 4, 0xFFFFFF);
+            String sub = count >= 0 ? (user + " • " + count + " titre(s)") : user;
+            this.font.draw(matrix, TextFormatting.GRAY + sub, x + 16, cardY + 13, COLOR_MUTED);
 
             cardY += 26;
         }
@@ -229,8 +248,13 @@ public class BlockifyScreen extends Screen {
             boolean isHovered = mouseX >= x + 10 && mouseX <= x + w - 10 && mouseY >= cardY && mouseY <= cardY + 22;
             fill(matrix, x + 10, cardY, x + w - 10, cardY + 22, isHovered ? COLOR_CARD_HOVER : COLOR_CARD);
 
-            this.font.draw(matrix, "[Playlist] " + pl.get("name").getAsString(), x + 16, cardY + 4, 0xFFFFFF);
-            this.font.draw(matrix, TextFormatting.GRAY + pl.get("user").getAsString() + " • " + pl.get("tracks_count").getAsInt() + " titre(s)", x + 16, cardY + 13, COLOR_MUTED);
+            String name = getString(pl, "name", "Playlist");
+            String user = getString(pl, "user", "Inconnu");
+            int count = getInt(pl, "tracks_count", -1);
+
+            this.font.draw(matrix, "[Playlist] " + name, x + 16, cardY + 4, 0xFFFFFF);
+            String sub = count >= 0 ? (user + " • " + count + " titre(s)") : user;
+            this.font.draw(matrix, TextFormatting.GRAY + sub, x + 16, cardY + 13, COLOR_MUTED);
 
             cardY += 26;
         }
@@ -262,29 +286,7 @@ public class BlockifyScreen extends Screen {
             BlockifyLyricLine line = lyrics.get(i);
             if (lineY > y + h - 14) break;
 
-            /*
-             * IMPORTANT :
-             * L'ancien code utilisait :
-             *
-             *     Math.abs(currentSec - line.time) < 2.0
-             *
-             * Cela faisait apparaître/mettre en évidence une ligne
-             * jusqu'à 2 secondes AVANT son timestamp.
-             *
-             * Exemple :
-             *   timestamp JSON = 14.0
-             *   currentSec = 12.0
-             *   abs(12 - 14) < 2  -> true
-             *
-             * La ligne de 14s était donc considérée comme active à 12s.
-             *
-             * Maintenant une ligne n'est active qu'à partir de son
-             * timestamp réel, jusqu'au timestamp de la ligne suivante.
-             */
-            double nextTime = (i + 1 < lyrics.size())
-                    ? lyrics.get(i + 1).time
-                    : Double.MAX_VALUE;
-
+            double nextTime = (i + 1 < lyrics.size()) ? lyrics.get(i + 1).time : Double.MAX_VALUE;
             boolean isActive = currentSec >= line.time && currentSec < nextTime;
             int color = isActive ? 0xFFFFFFFF : 0x44FFFFFF;
 
@@ -292,7 +294,6 @@ public class BlockifyScreen extends Screen {
                 String txt = (isActive ? TextFormatting.BOLD : "") + line.text;
                 this.font.draw(matrix, txt, x + 16, lineY, color);
             }
-
             lineY += 16;
         }
     }
@@ -307,21 +308,17 @@ public class BlockifyScreen extends Screen {
 
         int cardY = y + 22;
         fill(matrix, x + 4, cardY, x + w - 4, cardY + 74, COLOR_CARD);
-        this.font.draw(matrix, TextFormatting.DARK_GRAY + "About the artist", x + 8, cardY + 4, 0xFFFFFF);
+        this.font.draw(matrix, TextFormatting.DARK_GRAY + "À propos de l’artiste", x + 8, cardY + 4, 0xFFFFFF);
 
         if (track != null) {
             this.font.draw(matrix, TextFormatting.BOLD + font.plainSubstrByWidth(track.composer, w - 24), x + 8, cardY + 16, 0xFFFFFF);
 
-            String badgeText = TextFormatting.GRAY + "Compte Standard";
-            if (track.is_premium) {
-                badgeText = TextFormatting.GREEN + "[V] Premium";
-            } else if (track.is_unregistered) {
-                badgeText = TextFormatting.DARK_GRAY + "[?] Non inscrit";
-            }
+            String badgeText = track.is_premium
+                    ? (TextFormatting.GREEN + "[V] Premium")
+                    : (TextFormatting.GRAY + "Compte Standard");
             this.font.draw(matrix, badgeText, x + 8, cardY + 28, 0xFFFFFF);
             this.font.draw(matrix, track.plays + " ecoutes totales", x + 8, cardY + 42, COLOR_MUTED);
 
-            // Crédits
             int credY = cardY + 82;
             fill(matrix, x + 4, credY, x + w - 4, credY + 54, COLOR_CARD);
             this.font.draw(matrix, TextFormatting.BOLD + "Credits", x + 8, credY + 4, 0xFFFFFF);
@@ -333,8 +330,8 @@ public class BlockifyScreen extends Screen {
         }
     }
 
-    // All control positions are shared by rendering and input hit-testing.
-    // Barre du lecteur plus aerée en GUI Scale Auto, sans modifier la zone des onglets.
+    private int rightSidebarWidth() { return this.width < 560 ? 0 : Math.max(115, (int)(this.width * 0.24)); }
+
     private int bottomPlayerHeight() {
         return this.height >= 400 ? 70 : (this.height >= 280 ? 62 : 52);
     }
@@ -364,25 +361,24 @@ public class BlockifyScreen extends Screen {
         BlockifyAudioPlayer player = BlockifyAudioPlayer.INSTANCE;
         BlockifyTrack track = player.getCurrentTrack();
 
-        // 1. Infos gauche / statut de chargement
         if (player.isLoading) {
             this.font.draw(matrix, TextFormatting.YELLOW + "[" + player.statusMessage + "]", x + 12, y + 15, 0xFFFF00);
             if (track != null) {
                 this.font.draw(matrix, font.plainSubstrByWidth(track.title, 140), x + 12, y + 33, COLOR_MUTED);
             }
         } else if (track != null) {
-            String title = font.plainSubstrByWidth(track.title, (int)(w * 0.25));
+            String title = font.plainSubstrByWidth(track.title, (int) (w * 0.25));
             this.font.draw(matrix, TextFormatting.BOLD + title, x + 12, y + 15, 0xFFFFFF);
-            this.font.draw(matrix, font.plainSubstrByWidth(track.composer, (int)(w * 0.25)), x + 12, y + 33, COLOR_MUTED);
+            this.font.draw(matrix, font.plainSubstrByWidth(track.composer, (int) (w * 0.25)), x + 12, y + 33, COLOR_MUTED);
         } else {
             this.font.draw(matrix, "Aucun titre selectionne", x + 12, y + 25, COLOR_MUTED);
         }
 
-        // 2. Contrôles centre
         int centerX = x + w / 2;
         this.font.draw(matrix, "<<", centerX - 28, y + 14, COLOR_MUTED);
+        fill(matrix, centerX - 10, y + 8, centerX + 10, y + 30, COLOR_GREEN);
         String playIcon = player.isPlaying() ? "||" : ">";
-        this.font.draw(matrix, TextFormatting.BOLD + playIcon, centerX - 2, y + 14, 0xFFFFFF);
+        this.font.draw(matrix, TextFormatting.BOLD + playIcon, centerX - 2, y + 14, 0xFF08130D);
         this.font.draw(matrix, ">>", centerX + 18, y + 14, COLOR_MUTED);
 
         int barW = progressWidth();
@@ -394,13 +390,11 @@ public class BlockifyScreen extends Screen {
         double total = player.getDurationSeconds();
         int progressFillW = (int) Math.max(0, Math.min(barW, (elapsed / Math.max(1, total)) * barW));
         fill(matrix, barX, barY, barX + progressFillW, barY + 3, COLOR_GREEN);
-        // Visible playhead: click or drag to jump anywhere in the song.
         fill(matrix, barX + progressFillW - 2, barY - 2, barX + progressFillW + 2, barY + 5, 0xFFFFFFFF);
 
-        this.font.draw(matrix, formatTime((int)elapsed), barX - 26, barY - 2, COLOR_MUTED);
-        this.font.draw(matrix, "-" + formatTime((int)Math.max(0, total - elapsed)), barX + barW + 6, barY - 2, COLOR_MUTED);
+        this.font.draw(matrix, formatTime((int) elapsed), barX - 26, barY - 2, COLOR_MUTED);
+        this.font.draw(matrix, "-" + formatTime((int) Math.max(0, total - elapsed)), barX + barW + 6, barY - 2, COLOR_MUTED);
 
-        // Dedicated volume control (separate from Minecraft music/master volume).
         int volX = volumeX(), volY = volumeY(), volW = volumeWidth();
         int pct = player.getVolumePercent();
         this.font.draw(matrix, "Vol " + pct + "%", volX, y + 15, COLOR_MUTED);
@@ -409,11 +403,9 @@ public class BlockifyScreen extends Screen {
         fill(matrix, volX, volY, volX + volFill, volY + 3, COLOR_GREEN);
         fill(matrix, volX + volFill - 2, volY - 2, volX + volFill + 2, volY + 5, 0xFFFFFFFF);
 
-        // Bouton Paroles (existant - gère l'onglet du GUI)
         this.font.draw(matrix, "[Paroles]", w - 55, y + 16,
                 (currentTab == ViewTab.LYRICS) ? COLOR_GREEN : COLOR_MUTED);
 
-        // NOUVEAU BOUTON [ST] : Gère uniquement les sous-titres hors du GUI
         this.font.draw(matrix, BlockifyConfig.SHOW_SUBTITLES ? "§a[ST: ON]" : "§7[ST: OFF]",
                 w - 55, y + 33, 0xFFFFFF);
     }
@@ -421,7 +413,6 @@ public class BlockifyScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            // Sliders must not be throttled by the 220 ms button anti-double-click.
             if (mouseY >= volumeY() - 5 && mouseY <= volumeY() + 9
                     && mouseX >= volumeX() - 4 && mouseX <= volumeX() + volumeWidth() + 4) {
                 draggingVolume = true;
@@ -433,7 +424,6 @@ public class BlockifyScreen extends Screen {
                     && BlockifyAudioPlayer.INSTANCE.getCurrentTrack() != null) {
                 draggingProgress = true;
                 previewSeconds = seekFromMouse(mouseX);
-                // Clicking once immediately changes the position.
                 BlockifyAudioPlayer.INSTANCE.seekToSeconds(previewSeconds);
                 return true;
             }
@@ -443,29 +433,31 @@ public class BlockifyScreen extends Screen {
 
             int topBarH = 26;
             int bottomPlayerH = bottomPlayerHeight();
-            int leftSidebarW = Math.max(90, (int)(this.width * 0.18));
-            int rightSidebarW = Math.max(115, (int)(this.width * 0.24));
+            int leftSidebarW = Math.max(90, (int) (this.width * 0.18));
+            int rightSidebarW = rightSidebarWidth();
             int centerW = this.width - leftSidebarW - rightSidebarW - 8;
             int centerX = leftSidebarW + 8;
             int centerY = topBarH + 2;
 
-            // 1. Onglets du haut
             if (mouseY <= topBarH) {
-                int tabX = 70;
-                if (mouseX >= tabX && mouseX <= tabX + 40) { currentTab = ViewTab.TRACKS; return true; }
-                if (mouseX >= tabX + 45 && mouseX <= tabX + 90) { currentTab = ViewTab.ALBUMS; return true; }
-                if (mouseX >= tabX + 95 && mouseX <= tabX + 150) { currentTab = ViewTab.PLAYLISTS; return true; }
-                if (mouseX >= tabX + 155 && mouseX <= tabX + 210) { currentTab = ViewTab.LYRICS; return true; }
+                int tabX = 65;
+                if (mouseX >= tabX && mouseX <= tabX + 38) { currentTab = ViewTab.TRACKS; return true; }
+                if (mouseX >= tabX + 42 && mouseX <= tabX + 86) { currentTab = ViewTab.ALBUMS; return true; }
+                if (mouseX >= tabX + 90 && mouseX <= tabX + 144) { currentTab = ViewTab.PLAYLISTS; return true; }
+                if (mouseX >= tabX + 148 && mouseX <= tabX + 200) { currentTab = ViewTab.LYRICS; return true; }
             }
 
-            // 2. Titres favoris (Sidebar gauche)
-            if (mouseX >= 4 && mouseX <= leftSidebarW && mouseY >= topBarH + 24 && mouseY <= topBarH + 46) {
+            if (mouseX >= 4 && mouseX <= leftSidebarW && mouseY >= topBarH + 24 && mouseY <= topBarH + 44) {
+                currentTab = ViewTab.TRACKS;
+                loadTracks("", 0, "Catalogue officiel");
+                return true;
+            }
+            if (mouseX >= 4 && mouseX <= leftSidebarW && mouseY >= topBarH + 48 && mouseY <= topBarH + 68) {
                 currentTab = ViewTab.TRACKS;
                 loadTracks("liked", 0, "Titres favoris");
                 return true;
             }
 
-            // 3. Contrôles lecteur bas
             int cX = this.width / 2;
             int playY = playerTop();
             if (mouseY >= playY + 8 && mouseY <= playY + 30) {
@@ -481,21 +473,18 @@ public class BlockifyScreen extends Screen {
                 }
             }
 
-            // 4. Bouton [Paroles] — gère l'onglet du GUI (haut de la zone bas-droite)
             if (mouseX >= this.width - 65 && mouseX <= this.width - 5
                     && mouseY >= playerTop() + 12 && mouseY < playerTop() + 28) {
                 currentTab = (currentTab == ViewTab.LYRICS) ? ViewTab.TRACKS : ViewTab.LYRICS;
                 return true;
             }
 
-            // 5. Bouton [ST: ON/OFF] — gère uniquement les sous-titres HUD (bas de la zone bas-droite)
             if (mouseX >= this.width - 65 && mouseX <= this.width - 5
                     && mouseY >= playerTop() + 29 && mouseY <= playerTop() + 47) {
                 BlockifyConfig.SHOW_SUBTITLES = !BlockifyConfig.SHOW_SUBTITLES;
                 return true;
             }
 
-            // 5. Clic sur un morceau du catalogue
             if (currentTab == ViewTab.TRACKS && mouseX >= centerX + 6 && mouseX <= centerX + centerW - 6) {
                 int rowStartY = centerY + 46;
                 int rowH = 18;
@@ -512,13 +501,12 @@ public class BlockifyScreen extends Screen {
                 }
             }
 
-            // 6. Clic sur un Album
             if (currentTab == ViewTab.ALBUMS && mouseX >= centerX + 10 && mouseX <= centerX + centerW - 10) {
                 int cardY = centerY + 28;
                 for (int i = 0; i < cachedAlbums.size(); i++) {
                     if (mouseY >= cardY && mouseY <= cardY + 22) {
                         JsonObject alb = cachedAlbums.get(i).getAsJsonObject();
-                        loadTracks("album", alb.get("id").getAsInt(), "Album: " + alb.get("title").getAsString());
+                        loadTracks("album", getInt(alb, "id", 0), "Album: " + getString(alb, "title", "Album"));
                         currentTab = ViewTab.TRACKS;
                         return true;
                     }
@@ -526,13 +514,12 @@ public class BlockifyScreen extends Screen {
                 }
             }
 
-            // 7. Clic sur une Playlist
             if (currentTab == ViewTab.PLAYLISTS && mouseX >= centerX + 10 && mouseX <= centerX + centerW - 10) {
                 int cardY = centerY + 28;
                 for (int i = 0; i < cachedPlaylists.size(); i++) {
                     if (mouseY >= cardY && mouseY <= cardY + 22) {
                         JsonObject pl = cachedPlaylists.get(i).getAsJsonObject();
-                        loadTracks("playlist", pl.get("id").getAsInt(), "Playlist: " + pl.get("name").getAsString());
+                        loadTracks("playlist", getInt(pl, "id", 0), "Playlist: " + getString(pl, "name", "Playlist"));
                         currentTab = ViewTab.TRACKS;
                         return true;
                     }
@@ -575,9 +562,9 @@ public class BlockifyScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (currentTab == ViewTab.LYRICS) {
-            lyricsScrollOffset = Math.max(0, lyricsScrollOffset - (int)(delta * 16));
+            lyricsScrollOffset = Math.max(0, lyricsScrollOffset - (int) (delta * 16));
         } else {
-            trackScrollOffset = Math.max(0, trackScrollOffset - (int)delta);
+            trackScrollOffset = Math.max(0, trackScrollOffset - (int) delta);
         }
         return true;
     }
@@ -591,5 +578,15 @@ public class BlockifyScreen extends Screen {
         int m = sec / 60;
         int s = sec % 60;
         return String.format("%d:%02d", m, s);
+    }
+
+    private static String getString(JsonObject obj, String key, String fallback) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) return fallback;
+        return obj.get(key).getAsString();
+    }
+
+    private static int getInt(JsonObject obj, String key, int fallback) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) return fallback;
+        return obj.get(key).getAsInt();
     }
 }

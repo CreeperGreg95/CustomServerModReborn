@@ -3,11 +3,12 @@ plugins {
     id 'idea'
     id 'maven-publish'
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
     // Plugin Shadow pour renommer et embarquer proprement les dépendances
     id 'com.github.johnrengelman.shadow' version '8.1.1'
 }
 
-version = '2.0.7.235'
+version = '2.0.8.159'
 group = 'com.creepergreg.mmcustomservermod'
 
 base {
@@ -17,6 +18,8 @@ base {
 configurations {
     shade
     implementation.extendsFrom shade
+    // Minecraft 1.16.5 ships the SLF4J 1.8 provider; Lavaplayer only uses the compatible classic logging API.
+    configureEach { resolutionStrategy.force 'org.slf4j:slf4j-api:1.8.0-beta4' }
 }
 
 java {
@@ -34,10 +37,15 @@ minecraft {
 
     runs {
         configureEach {
-            workingDirectory project.file('run')
+            workingDirectory project.file(providers.gradleProperty('csmRunDir').getOrElse('run'))
 
             property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'debug'
+            property 'forge.logging.console.level', providers.gradleProperty('csmLogLevel').getOrElse('debug')
+            property 'csm.status.enabled', providers.gradleProperty('csmStatusEnabled').getOrElse('true')
+
+            // Indispensable pour le remapping Mixin avec d'autres mods en dev (IV, Oculus, Rubidium...)
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
 
             mods {
                 "${mod_id}" {
@@ -55,15 +63,27 @@ minecraft {
     }
 }
 
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+    config "${mod_id}.mixins.json"
+}
+
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
     mavenCentral()
     maven { url 'https://maven.lavalink.dev/releases' }
+    maven {
+        name = 'SpongePowered'
+        url = 'https://repo.spongepowered.org/repository/maven-public/'
+    }
 }
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Processeur d'annotations Mixin pour générer le refmap.json
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
     shade 'dev.arbjerg:lavaplayer:2.2.2'
 
@@ -105,7 +125,6 @@ shadowJar {
     exclude 'module-info.class'
 }
 
-
 tasks.named('jar', Jar).configure {
     manifest {
         attributes([
@@ -115,7 +134,8 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Title'    : project.name,
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors,
-                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
+                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                'MixinConfigs'            : "${mod_id}.mixins.json"
         ])
     }
 }
@@ -139,3 +159,12 @@ tasks.named('assemble').configure {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+// Regression checks exercise canonical sessions and packet input boundaries without a running game.
+tasks.register('regressionTest', JavaExec) {
+    workingDir = layout.buildDirectory.dir('regression').get().asFile
+    doFirst { workingDir.mkdirs() }
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.creepergreg.mmcustomservermod.RegressionChecks'
+}
+tasks.named('check').configure { dependsOn tasks.named('regressionTest') }

@@ -52,6 +52,15 @@ public class SessionResultsHud implements IHudComponent {
     private static long activeElapsedMs = 0L;
     private static long lastFrameTime = 0L;
 
+    /** Align late arrivals and existing viewers to the server's result page/time. */
+    public static void synchronize(boolean visible, long elapsed) {
+        if (visible) {
+            if (!active) show(true);
+            activeElapsedMs = Math.max(0L, elapsed);
+            lastFrameTime = System.currentTimeMillis();
+        } else if (active) hide();
+    }
+
     public static void show() {
         show(false);
     }
@@ -72,7 +81,7 @@ public class SessionResultsHud implements IHudComponent {
         active = false;
         activeElapsedMs = 0L;
         lastFrameTime = 0L;
-        MotoGPAudioManager.playOpeningSequence();
+        MotoGPAudioManager.stopAll(0.08F);
     }
 
     public static long getTotalDisplayDurationMs() {

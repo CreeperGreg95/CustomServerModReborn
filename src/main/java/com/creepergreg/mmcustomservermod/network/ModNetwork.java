@@ -11,7 +11,7 @@ public class ModNetwork {
     private static final Logger LOGGER = LogManager.getLogger("CustomServerModNetwork");
     private static boolean packetsRegistered = false;
 
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mmcustomservermod", "main"),
@@ -30,46 +30,43 @@ public class ModNetwork {
             LOGGER.debug("[CSM] Paquets mmcustomservermod:main deja enregistres ({}).", packetId);
             return;
         }
-        // Paquet 1 : Serveur -> Client (Ouvrir l'écran du quiz)
-        CHANNEL.messageBuilder(OpenQuizScreenPacket.class, nextId())
+        CHANNEL.messageBuilder(OpenQuizScreenPacket.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(OpenQuizScreenPacket::encode)
                 .decoder(OpenQuizScreenPacket::decode)
                 .consumer(OpenQuizScreenPacket::handle)
                 .add();
 
-        // Paquet 2 : Client -> Serveur (Envoyer la réponse)
-        CHANNEL.messageBuilder(SubmitQuizAnswerPacket.class, nextId())
+        CHANNEL.messageBuilder(SubmitQuizAnswerPacket.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER)
                 .encoder(SubmitQuizAnswerPacket::encode)
                 .decoder(SubmitQuizAnswerPacket::decode)
                 .consumer(SubmitQuizAnswerPacket::handle)
                 .add();
 
-        // Paquet 3 : Serveur -> Client (Déclencher l'overlay MotoGP)
-        CHANNEL.messageBuilder(PacketTriggerMotoGP.class, nextId())
+        CHANNEL.messageBuilder(PacketTriggerMotoGP.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PacketTriggerMotoGP::encode)
                 .decoder(PacketTriggerMotoGP::decode)
                 .consumer(PacketTriggerMotoGP::handle)
                 .add();
 
-        CHANNEL.messageBuilder(PacketPlanningAction.class, nextId())
+        CHANNEL.messageBuilder(PacketPlanningAction.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER)
                 .encoder(PacketPlanningAction::encode)
                 .decoder(PacketPlanningAction::decode)
                 .consumer(PacketPlanningAction::handle)
                 .add();
 
-        CHANNEL.messageBuilder(PacketOpenMotoGPPlanning.class, nextId())
+        CHANNEL.messageBuilder(PacketOpenMotoGPPlanning.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PacketOpenMotoGPPlanning::encode)
                 .decoder(PacketOpenMotoGPPlanning::decode)
                 .consumer(PacketOpenMotoGPPlanning::handle)
                 .add();
 
-        CHANNEL.messageBuilder(PacketSyncRaceState.class, nextId())
+        CHANNEL.messageBuilder(PacketSyncRaceState.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PacketSyncRaceState::encode)
                 .decoder(PacketSyncRaceState::decode)
                 .consumer(PacketSyncRaceState::handle)
                 .add();
 
-        CHANNEL.messageBuilder(PacketOpenMotoGPSettings.class, nextId())
+        CHANNEL.messageBuilder(PacketOpenMotoGPSettings.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PacketOpenMotoGPSettings::encode)
                 .decoder(PacketOpenMotoGPSettings::decode)
                 .consumer(PacketOpenMotoGPSettings::handle)
@@ -81,13 +78,29 @@ public class ModNetwork {
                 .consumer(PacketApplyMotoGPSettings::handle)
                 .add();
 
-        // ── Nouveau paquet : Synchronisation instantanée des secteurs et chrono en direct ──
-        CHANNEL.messageBuilder(PacketSectorUpdate.class, nextId())
+        CHANNEL.messageBuilder(PacketSectorUpdate.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PacketSectorUpdate::encode)
                 .decoder(PacketSectorUpdate::decode)
                 .consumer(PacketSectorUpdate::handle)
                 .add();
 
+        // IDs 9 & 10 : Interface /bank
+        CHANNEL.messageBuilder(OpenBankScreenPacket.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(OpenBankScreenPacket::encode)
+                .decoder(OpenBankScreenPacket::decode)
+                .consumer(OpenBankScreenPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(BankActionPacket.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_SERVER)
+                .encoder(BankActionPacket::encode)
+                .decoder(BankActionPacket::decode)
+                .consumer(BankActionPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(PacketPresentationState.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PacketPresentationState::encode).decoder(PacketPresentationState::decode)
+                .consumer(PacketPresentationState::handle).add();
+        CHANNEL.messageBuilder(PacketSafetyState.class,nextId(),net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT).encoder(PacketSafetyState::encode).decoder(PacketSafetyState::decode).consumer(PacketSafetyState::handle).add();
         packetsRegistered = true;
         LOGGER.info("[CSM] Canal mmcustomservermod:main : {} paquets enregistres, PacketSyncRaceState present (ID 5).", packetId);
     }

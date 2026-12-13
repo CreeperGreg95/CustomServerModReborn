@@ -27,22 +27,19 @@ public class ImageData {
     @SerializedName("upload_date")
     private String uploadDate;
 
-    // Getters
     public int getId() { return id; }
     public String getFilename() { return filename; }
     public String getUrl() { return url; }
+    public void setUrl(String url) { this.url = url; }
     public String getAuthor() { return author; }
     public long getSizeBytes() { return sizeBytes; }
     public boolean isPrivate() { return isPrivate; }
     public boolean isVerified() { return verified; }
     public String getUploadDate() { return uploadDate; }
 
-    /**
-     * Vérifie si un joueur peut voir cette image (par pseudo)
-     */
     public boolean canPlayerView(String viewerName) {
-        if (!isPrivate) return true; // Image publique
+        if (!isPrivate) return true;
         if (viewerName == null || author == null) return false;
-        return author.equalsIgnoreCase(viewerName); // Image privée visible uniquement par l'auteur
+        return author.equalsIgnoreCase(viewerName);
     }
 }

@@ -116,4 +116,6 @@ public class PanneauRueTileEntity extends TileEntity implements INamedContainerP
     public boolean isOwner(PlayerEntity player) {
         return ownerUUID != null && ownerUUID.equals(player.getUUID());
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

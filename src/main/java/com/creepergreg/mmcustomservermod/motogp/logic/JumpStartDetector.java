@@ -17,6 +17,7 @@ public final class JumpStartDetector {
     public static void tick(MinecraftServer server) {
         if (!active || server == null) return;
         for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
+            if (!GPManager.isParticipant(p.getUUID())) continue;
             Entity vehicle = p.getVehicle();
             Entity target = vehicle != null ? vehicle : p;
             UUID id = p.getUUID();

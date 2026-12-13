@@ -61,4 +61,6 @@ public class ScreenPartTileEntity extends TileEntity {
     public void handleUpdateTag(BlockState state, CompoundNBT tag) {
         load(state, tag);
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

@@ -56,21 +56,25 @@ public class TimingTowerHud implements IHudComponent {
     private static final int BADGE_W           = 52;
     private static final int WIDE_NUMBER_W     = 28;
 
+    private static long manualUntil = Long.MAX_VALUE;
+    private static int serverOverride = 2;
+    private static long serverAutomaticAt;
+    public static void automatic(long delay) { serverOverride = 2; serverAutomaticAt = System.currentTimeMillis() + Math.max(0, delay); manuallyHidden = false; manualUntil = Long.MAX_VALUE; }
+
     private static boolean towerVisible       = false;
     private static boolean isExpanding        = false;
     private static long    expandStartTime    = 0L;
     private static long    finishTimestamp    = 0L;
     private static long    towerShowTimestamp = 0L;
     private static long    manualWideTimestamp = 0L;
-    // Fallback broadcast activation. A packet may arrive while the badge is not
-    // rendering (world load/reconnect/graphics disabled); in that case the old
-    // badge-driven showTower() event never happens.
     private static RacePhase lastObservedPhase = null;
     private static long automaticTowerAtMs = Long.MAX_VALUE;
     private static boolean manuallyHidden = false;
 
     public static void showTower(long durationMs) {
+        serverOverride = 1;
         manuallyHidden = false;
+        manualUntil = durationMs > 0 ? System.currentTimeMillis() + durationMs : Long.MAX_VALUE;
         towerVisible = true;
         isExpanding = true;
         expandStartTime = System.currentTimeMillis();
@@ -79,6 +83,7 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     public static void hideTower() {
+        serverOverride = 0;
         manuallyHidden = true;
         towerVisible = false;
         isExpanding = false;
@@ -94,26 +99,19 @@ public class TimingTowerHud implements IHudComponent {
         RacePhase phase = ClientRaceData.phase;
         if (phase == null) phase = RacePhase.IDLE;
 
-        // Observe all phase changes, including those while the broadcast HUD
-        // was hidden. This does NOT depend on SessionBadgeHud rendering.
         if (phase != lastObservedPhase) {
             RacePhase previousPhase = lastObservedPhase;
             lastObservedPhase = phase;
             if (phase == RacePhase.RACE) {
-                // Keep the 14s TV sequence only for a start actually observed
-                // from START_SEQUENCE. When joining an ongoing RACE, show it now.
                 automaticTowerAtMs = previousPhase == RacePhase.START_SEQUENCE
                         ? now + 14_000L : now;
                 towerVisible = false;
                 manuallyHidden = false;
                 finishTimestamp = 0L;
             } else if (phase == RacePhase.FINISH) {
-                // A client joining during FINISH must still see the tower.
                 if (previousPhase != RacePhase.RACE) automaticTowerAtMs = now;
                 manuallyHidden = false;
             } else {
-                // On any pre-start, restart, or IDLE phase, hide rider list
-                // and lap counter even if it was visible in the previous race.
                 automaticTowerAtMs = Long.MAX_VALUE;
                 towerVisible = false;
                 manuallyHidden = false;
@@ -136,9 +134,9 @@ public class TimingTowerHud implements IHudComponent {
             finishTimestamp = 0L;
         }
 
-        if (manuallyHidden) return false;
-        boolean autoReady = !isTimed && now >= automaticTowerAtMs;
-        // For qualifications/practice keep the old timed-session behavior.
+        if (now >= manualUntil) { manuallyHidden = true; towerVisible = false; }
+        if (serverOverride == 0 || manuallyHidden) return false;
+        boolean autoReady = !isTimed && now >= (serverOverride == 2 ? serverAutomaticAt : automaticTowerAtMs);
         return towerVisible || isTimed || autoReady;
     }
 
@@ -176,9 +174,7 @@ public class TimingTowerHud implements IHudComponent {
                 }
             }
         }
-        if (pilots.isEmpty() && mc.player != null) {
-            pilots.add(mc.player.getName().getString());
-        }
+        // Spectators must see the same participant list; never insert the local player.
 
         long cycleTime = 300_000L;
         long wideDuration = 15_000L;
@@ -201,8 +197,6 @@ public class TimingTowerHud implements IHudComponent {
         long finishElapsed = (finishTimestamp > 0) ? (now - finishTimestamp) : 0L;
         boolean foldTimer = isFinished && finishElapsed >= 60_000L;
 
-        // During pre-race / restart preparation, show rider roster but NEVER show a lap count.
-        // Under RED FLAG, keep the interrupted lap count visible in red.
         boolean showRaceLapCounter = isTimed || isRedFlagDisplay() ||
                 ClientRaceData.phase == RacePhase.RACE || ClientRaceData.phase == RacePhase.FINISH;
         int activeTimerSectionH = (foldTimer || !showRaceLapCounter) ? 0 : TIMER_SECTION_H;
@@ -334,10 +328,6 @@ public class TimingTowerHud implements IHudComponent {
                 int totalLaps = Math.max(1, ClientRaceData.totalLaps);
                 int remLaps = Math.max(0, ClientRaceData.lapsRemaining);
                 int completedLaps = Math.max(0, Math.min(totalLaps, totalLaps - remLaps));
-                // RED FLAG : montrer les TOURS VALIDES du segment, pas le tour
-                // suivant. Exemple : 2 tours termines sur un restart de 4 =>
-                // LAP 2 OF 4 (et non LAP 3 OF 4 ni LAP 17 OF 20).
-                // Sans drapeau rouge, garder l'indication du tour en cours.
                 int currentLap = isRedFlag ? completedLaps
                         : Math.min(totalLaps, completedLaps + 1);
 
@@ -355,8 +345,6 @@ public class TimingTowerHud implements IHudComponent {
                     font.draw(ms, fComp, 0, 0, C_RED);
                     ms.popPose();
                 } else if (remLaps > 5 || isRedFlag) {
-                    // RED FLAG : LAP X OF Y du segment, fige sur ses tours
-                    // COMPLETS, meme lorsqu'il reste moins de cinq tours.
                     StringTextComponent topComp = new StringTextComponent("LAP");
                     topComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
                     float topScale = 0.65f;
@@ -371,7 +359,6 @@ public class TimingTowerHud implements IHudComponent {
                     StringTextComponent botComp = new StringTextComponent(currentLap + " OF " + totalLaps);
                     botComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
                     int rawW = Math.max(1, font.width(botComp));
-                    // 79 OF 79 / 100 OF 100 : jamais de texte coupe ou debordant.
                     float botScale = Math.min(1.65f,
                             (towerWidth - PAD_LEFT * 2 - 4) / (float) rawW);
                     int botW = (int)(rawW * botScale);
@@ -500,7 +487,8 @@ public class TimingTowerHud implements IHudComponent {
         nameComp.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_SESSION));
 
         int nameX = bx + POS_W + 4;
-        int availableW = (badgeX - 3) - nameX;
+        int penaltySlots = 0;
+        int availableW = Math.max(12, (badgeX - 3) - nameX - penaltySlots * 22);
         int rawTextW = font.width(nameComp);
 
         float nameScale = 0.75f;
@@ -521,6 +509,20 @@ public class TimingTowerHud implements IHudComponent {
             String status = getPilotStatus(rawName);
             renderRightBadge(ms, font, badgeX, badgeY, rightBadgeW, badgeH, status, index == 0, isTimed);
         }
+
+        int llps = ClientRaceData.getPilotLlps(rawName);
+        int warns = ClientRaceData.getPilotWarnings(rawName);
+        if (llps > 0 || warns > 0) renderLeftPenaltyIcon(ms,font,bx,by,llps>0,llps>0?llps:warns);
+    }
+
+    private static void renderLeftPenaltyIcon(MatrixStack ms, FontRenderer font, int bx, int by, boolean isLlp, int count) {
+        int size=10, x=bx-15, y=by+1;
+        if(isLlp) HudRenderUtils.drawLlpCircle(ms,font,x,y,size,0xFFFFD400,0xFF8F959D);
+        else HudRenderUtils.drawWarningTriangle(ms,x,y+1,size,8,0xFFA5ABB4);
+        StringTextComponent number=new StringTextComponent(Integer.toString(count));
+        number.setStyle(Style.EMPTY.withFont(HudRenderUtils.FONT_GP));
+        ms.pushPose(); ms.translate(x+size-3,y+size-4,2); ms.scale(0.5F,0.5F,1);
+        font.drawShadow(ms,number,0,0,0xFFFFFFFF); ms.popPose();
     }
 
     private static void renderNumberBadge(MatrixStack ms, FontRenderer font, int bx, int by, int w, int h, String rawName, int index) {
@@ -547,7 +549,6 @@ public class TimingTowerHud implements IHudComponent {
     }
 
     private static void renderRightBadge(MatrixStack ms, FontRenderer font, int bx, int by, int w, int h, String status, boolean isFirst, boolean isTimed) {
-        // Fond 100% opaque pour éliminer tout effet baveux ou rémanence de texte
         int bg = isFirst ? 0xFFFFFFFF : C_BADGE_OPAQUE_BG;
         int text = isFirst ? 0xFF0A0A12 : C_WHITE;
         String label;
@@ -583,7 +584,6 @@ public class TimingTowerHud implements IHudComponent {
         boolean isFinalSector = label.equals("FINAL SECTOR");
         float bs = isFinalSector ? 0.42f : 0.52f;
 
-        // Rectangle bien net sans transparence parasite
         AbstractGui.fill(ms, bx, by, bx + w, by + h, bg);
 
         StringTextComponent badgeComp = new StringTextComponent(label);

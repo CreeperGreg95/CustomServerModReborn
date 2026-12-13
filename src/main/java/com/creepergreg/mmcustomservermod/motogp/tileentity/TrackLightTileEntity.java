@@ -27,6 +27,13 @@ public class TrackLightTileEntity extends TileEntity {
     public static final ModelProperty<LightState> LIGHT_STATE_PROPERTY = new ModelProperty<>();
 
     private LightState currentState = LightState.OFF;
+    private int scale = 1;
+    public int getScale() { return scale; }
+    public void cycleScale(boolean reverse) {
+        scale = 1 + Math.floorMod(scale - 1 + (reverse ? -1 : 1), 4);
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
 
     public TrackLightTileEntity() {
         super(MotoGPBlocks.TRACK_LIGHT_TILE.get());
@@ -46,7 +53,7 @@ public class TrackLightTileEntity extends TileEntity {
 
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
-        return new AxisAlignedBB(worldPosition).inflate(2.5);
+        return new AxisAlignedBB(worldPosition).inflate(2.5 * scale);
     }
 
     // Enregistrement à chaque chargement de chunk, y compris après réouverture de la map.
@@ -78,6 +85,7 @@ public class TrackLightTileEntity extends TileEntity {
     @Override
     public CompoundNBT save(CompoundNBT tag) {
         super.save(tag);
+        tag.putInt("Scale", scale);
         tag.putString("LightState", currentState.name());
         return tag;
     }
@@ -85,6 +93,7 @@ public class TrackLightTileEntity extends TileEntity {
     @Override
     public void load(BlockState state, CompoundNBT tag) {
         super.load(state, tag);
+        scale = Math.max(1, Math.min(4, tag.getInt("Scale")));
         if (tag.contains("LightState")) {
             try {
                 currentState = LightState.valueOf(tag.getString("LightState"));
@@ -115,6 +124,9 @@ public class TrackLightTileEntity extends TileEntity {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
     }
+
+    @Override
+    public void handleUpdateTag(BlockState state, CompoundNBT tag) { load(state, tag); }
 
     // ─── Accesseurs ──────────────────────────────────────────────────────────
 
@@ -155,4 +167,6 @@ public class TrackLightTileEntity extends TileEntity {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

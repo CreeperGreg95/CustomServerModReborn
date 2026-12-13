@@ -25,7 +25,7 @@ public final class MotoGPSoundVolumeHandler {
     @SubscribeEvent
     public static void onPlaySound(PlaySoundEvent event) {
         ISound original = event.getResultSound();
-        if (original == null || original instanceof VolumeAdjustedSound) return;
+        if (original == null || original instanceof VolumeAdjustedSound || original instanceof MotoGPAudioManager.ManagedMusic) return;
         if (!isMotoGPSound(event.getName(), original)) return;
         event.setResultSound(new VolumeAdjustedSound(original));
     }

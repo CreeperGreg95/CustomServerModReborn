@@ -16,10 +16,17 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 public class ScreenTileEntity extends TileEntity {
+    // Registre client pour le rendu de secours longue distance (contourne le culling de Rubidium)
+    public static final Set<ScreenTileEntity> CLIENT_SCREENS = Collections.newSetFromMap(new WeakHashMap<>());
+    public long lastRenderedFrame = -1L;
+
     private String imageUrl = "";
     private String author = "";
     private boolean isPrivate = false;
@@ -27,6 +34,10 @@ public class ScreenTileEntity extends TileEntity {
     private float height = 1.0f;
     private int depthOffset = 16;
     private long lastConfiguredTime = 0;
+
+    // Mode Broadcast Caméra Live (F1 / MotoGP)
+    private boolean broadcastMode = false;
+    private String broadcastCircuitId = "";
 
     // Propriétaire et Verrouillage
     private UUID ownerUUID = null;
@@ -42,12 +53,28 @@ public class ScreenTileEntity extends TileEntity {
         super(ModTileEntities.SCREEN_TILE.get());
     }
 
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level != null && this.level.isClientSide) {
+            CLIENT_SCREENS.add(this);
+        }
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        if (this.level != null && this.level.isClientSide) {
+            CLIENT_SCREENS.remove(this);
+        }
+    }
+
     public void loadFromPacket(String url, String author, boolean isPrivate, float width, float height, int depthOffset, boolean locked) {
         this.imageUrl = url;
         this.author = author;
         this.isPrivate = isPrivate;
-        this.width = Math.max(1.0f, width);
-        this.height = Math.max(1.0f, height);
+        this.width = com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.dimension(width);
+        this.height = com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.dimension(height);
         this.depthOffset = Math.max(1, Math.min(16, depthOffset));
         this.locked = locked;
 
@@ -56,6 +83,24 @@ public class ScreenTileEntity extends TileEntity {
         setChanged();
         if (this.level != null && !this.level.isClientSide) {
             updatePartBlocks();
+            this.level.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    public boolean isBroadcastMode() {
+        return broadcastMode;
+    }
+
+    public String getBroadcastCircuitId() {
+        return broadcastCircuitId;
+    }
+
+    public void setBroadcastLink(boolean enabled, String circuitId) {
+        this.broadcastMode = enabled;
+        this.broadcastCircuitId = circuitId != null ? circuitId : "";
+        this.lastConfiguredTime = System.currentTimeMillis();
+        setChanged();
+        if (this.level != null && !this.level.isClientSide) {
             this.level.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
         }
     }
@@ -136,7 +181,6 @@ public class ScreenTileEntity extends TileEntity {
     public void clearPartBlocks() {
         if (this.level == null || this.level.isClientSide) return;
 
-        // Copie pour éviter le ConcurrentModificationException
         List<BlockPos> toClear = new ArrayList<>(this.createdParts);
         this.createdParts.clear();
 
@@ -149,6 +193,9 @@ public class ScreenTileEntity extends TileEntity {
 
     @Override
     public void setRemoved() {
+        if (this.level != null && this.level.isClientSide) {
+            CLIENT_SCREENS.remove(this);
+        }
         clearPartBlocks();
         super.setRemoved();
     }
@@ -170,6 +217,9 @@ public class ScreenTileEntity extends TileEntity {
         this.height = tag.contains("Height") ? tag.getFloat("Height") : 1.0f;
         this.depthOffset = tag.contains("DepthOffset") ? tag.getInt("DepthOffset") : 16;
         this.locked = tag.getBoolean("Locked");
+
+        this.broadcastMode = tag.getBoolean("BroadcastMode");
+        this.broadcastCircuitId = tag.getString("BroadcastCircuitId");
 
         if (tag.hasUUID("OwnerUUID")) {
             this.ownerUUID = tag.getUUID("OwnerUUID");
@@ -196,6 +246,9 @@ public class ScreenTileEntity extends TileEntity {
         tag.putFloat("Height", this.height);
         tag.putInt("DepthOffset", this.depthOffset);
         tag.putBoolean("Locked", this.locked);
+
+        tag.putBoolean("BroadcastMode", this.broadcastMode);
+        tag.putString("BroadcastCircuitId", this.broadcastCircuitId);
 
         if (this.ownerUUID != null) {
             tag.putUUID("OwnerUUID", this.ownerUUID);
@@ -232,5 +285,10 @@ public class ScreenTileEntity extends TileEntity {
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
         return INFINITE_EXTENT_AABB;
+    }
+
+    @Override
+    public double getViewDistance() {
+        return 256.0D;
     }
 }

@@ -64,10 +64,13 @@ public class PacketPlanningAction {
 
     public static void handle(PacketPlanningAction msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
+            net.minecraft.entity.player.ServerPlayerEntity sender = ctx.get().getSender();
+            if (sender == null || !sender.hasPermissions(2)) return;
             RaceStateManager manager = RaceStateManager.INSTANCE;
 
             switch (msg.action) {
                 case START:
+                    if (!com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.validPlanning(msg.category,msg.gpName,msg.laps,msg.waitSighting,msg.waitGrid)) return;
                     manager.startPlanning(msg.category, msg.gpName, msg.laps, msg.waitSighting, msg.waitGrid);
                     break;
                 case NEXT_PHASE:
@@ -82,7 +85,7 @@ public class PacketPlanningAction {
                 case ADD_LAP:
                     // Ajoute un tour manuellement en cas d'erreur
                     if (manager.getLapsRemaining() < manager.getTotalLaps()) {
-                        manager.onLapCrossed(); // Logique inverse ou ajout direct
+                        manager.restoreOneLap();
                     }
                     break;
                 case REMOVE_LAP:

@@ -23,11 +23,6 @@ public class TrackLightBlock extends ContainerBlock {
     public static final DirectionProperty FACING = HorizontalBlock.FACING;
     public static final IntegerProperty LIGHT_LEVEL = IntegerProperty.create("light_level", 0, 15);
 
-    private static final VoxelShape SHAPE_NORTH = Block.box(0.5, 5.0, 5.0, 15.5, 11.0, 11.0);
-    private static final VoxelShape SHAPE_SOUTH = Block.box(0.5, 5.0, 5.0, 15.5, 11.0, 11.0);
-    private static final VoxelShape SHAPE_EAST  = Block.box(5.0, 5.0, 0.5, 11.0, 11.0, 15.5);
-    private static final VoxelShape SHAPE_WEST  = Block.box(5.0, 5.0, 0.5, 11.0, 11.0, 15.5);
-
     public TrackLightBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(LIGHT_LEVEL, 0));
@@ -46,14 +41,12 @@ public class TrackLightBlock extends ContainerBlock {
 
     @Override
     public VoxelShape getShape(BlockState state, IBlockReader world, BlockPos pos, ISelectionContext context) {
-        Direction dir = state.getValue(FACING);
-        switch (dir) {
-            case EAST:  return SHAPE_EAST;
-            case WEST:  return SHAPE_WEST;
-            case SOUTH: return SHAPE_SOUTH;
-            case NORTH:
-            default:    return SHAPE_NORTH;
-        }
+        TileEntity tile = world.getBlockEntity(pos);
+        double scale = tile instanceof TrackLightTileEntity ? ((TrackLightTileEntity) tile).getScale() : 1;
+        boolean eastWest = state.getValue(FACING).getAxis() == Direction.Axis.X;
+        return Block.box(8 - (eastWest ? 3 : 7.5) * scale, 8 - 3 * scale, 8 - (eastWest ? 7.5 : 3) * scale,
+                8 + (eastWest ? 3 : 7.5) * scale, 8 + 3 * scale, 8 + (eastWest ? 7.5 : 3) * scale);
+
     }
 
     @Nullable
@@ -67,10 +60,17 @@ public class TrackLightBlock extends ContainerBlock {
         builder.add(FACING, LIGHT_LEVEL);
     }
 
-    // Les feux sont commandes par le gestionnaire de course, pas par clic droit.
+    // Le clic droit règle uniquement la taille ; la course commande la couleur.
     @Override
     public ActionResultType use(BlockState state, World world, BlockPos pos,
                                 PlayerEntity player, Hand hand, BlockRayTraceResult hit) {
-        return ActionResultType.PASS;
+        if (hand != Hand.MAIN_HAND) return ActionResultType.PASS;
+        if (!player.hasPermissions(2)) return ActionResultType.FAIL;
+        TileEntity tile = world.getBlockEntity(pos);
+        if (!world.isClientSide && tile instanceof TrackLightTileEntity) {
+            ((TrackLightTileEntity) tile).cycleScale(player.isShiftKeyDown());
+            player.displayClientMessage(new net.minecraft.util.text.StringTextComponent("Taille des feux : x" + ((TrackLightTileEntity) tile).getScale()), true);
+        }
+        return ActionResultType.sidedSuccess(world.isClientSide);
     }
 }

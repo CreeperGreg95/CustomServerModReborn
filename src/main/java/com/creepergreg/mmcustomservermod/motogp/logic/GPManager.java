@@ -15,6 +15,15 @@ import java.util.*;
 
 public class GPManager {
     private static final Set<UUID> registeredPilots = new HashSet<>();
+    private static final Set<UUID> invitedPilots = new HashSet<>();
+    public static Set<UUID> participants() { return new HashSet<>(registeredPilots); }
+    public static void restoreParticipants(Set<UUID> ids) { registeredPilots.clear(); registeredPilots.addAll(ids); activePilotsList.clear(); }
+    public static void clearAfterServerStop() {
+        clearParticipation(); createdGPs.clear(); customPilotNumbers.clear(); simulatedRivalPilots.clear();
+        currentCategory="MotoGP"; currentSession="FP1"; currentHashtag=""; hudVisible=false; hudAnimationId=1; towerRequested=false;
+    }
+    public static boolean isParticipant(UUID id) { return registeredPilots.contains(id); }
+    public static void clearParticipation() { registeredPilots.clear(); invitedPilots.clear(); activePilotsList.clear(); }
     private static final List<ServerPlayerEntity> activePilotsList = new ArrayList<>();
     private static final List<String> simulatedRivalPilots = new ArrayList<>();
     private static final List<String> createdGPs = new ArrayList<>();
@@ -55,8 +64,10 @@ public class GPManager {
         return customPilotNumbers;
     }
 
+    public static String normalizeSession(String session) { return RaceSessionRules.normalize(session); }
+
     public static void setCategorySilent(String cat) { currentCategory = cat; }
-    public static void setSessionSilent(String sess) { currentSession = sess; }
+    public static void setSessionSilent(String sess) { currentSession = normalizeSession(sess); }
     public static void setHashtagSilent(String tag)  { currentHashtag = tag; }
     public static void setHudVisibleSilent(boolean v){ hudVisible = v; }
 
@@ -79,7 +90,7 @@ public class GPManager {
         if (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) {
             currentSession = "";
         } else {
-            currentSession = session.toUpperCase();
+            currentSession = normalizeSession(session);
         }
         SectorManager.resetAllTimings();
         RaceStateManager.INSTANCE.reset();
@@ -101,7 +112,7 @@ public class GPManager {
     public static void setAll(String category, String session, String hashtag) {
         loadBeforeConfiguration();
         if (category != null && !category.isEmpty()) currentCategory = category;
-        if (session != null) currentSession = (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) ? "" : session.toUpperCase();
+        if (session != null) currentSession = (session.equalsIgnoreCase("none") || session.equalsIgnoreCase("clear")) ? "" : normalizeSession(session);
         if (hashtag != null && !hashtag.isEmpty()) currentHashtag = hashtag.startsWith("#") ? hashtag : "#" + hashtag;
 
         SectorManager.resetAllTimings();
@@ -201,26 +212,43 @@ public class GPManager {
     public static List<String> getCreatedGPs() { return createdGPs; }
 
     public static void invitePlayerToGP(ServerPlayerEntity player) {
+        if (registeredPilots.contains(player.getUUID())) return;
+        invitedPilots.add(player.getUUID());
         ITextComponent message = new StringTextComponent("§6[MotoGP] §e Voulez-vous participer au Grand Prix ? ");
-        ITextComponent yesBtn = new StringTextComponent("§a§l[OUI] ").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/motogp join accept")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Rejoindre"))));
-        ITextComponent noBtn = new StringTextComponent("§c§l[NON]").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/motogp join deny")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Refuser"))));
+        ITextComponent yesBtn = new StringTextComponent("§a§l[OUI] ").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/gp join accept")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Rejoindre"))));
+        ITextComponent noBtn = new StringTextComponent("§c§l[NON]").setStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/gp join deny")).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new StringTextComponent("Refuser"))));
         player.sendMessage(message.copy().append(yesBtn).append(noBtn), player.getUUID());
     }
 
     public static void handleResponse(ServerPlayerEntity player, boolean accepted) {
+        if (accepted && !invitedPilots.remove(player.getUUID())) {
+            player.sendMessage(new StringTextComponent("§e[MotoGP] Aucune invitation en attente."), player.getUUID());
+            return;
+        }
         if (accepted) {
             registeredPilots.add(player.getUUID());
             if (!activePilotsList.contains(player)) activePilotsList.add(player);
             player.sendMessage(new StringTextComponent("§a[MotoGP] Inscription validée !"), player.getUUID());
         } else {
+            invitedPilots.remove(player.getUUID());
             registeredPilots.remove(player.getUUID());
             activePilotsList.remove(player);
             player.sendMessage(new StringTextComponent("§c[MotoGP] Inscription refusée."), player.getUUID());
         }
+        GPData.markDirty(player.getLevel());
+        syncToAllClients();
+        BroadcastPresentation.syncTo(player);
+    }
+
+    public static void inviteAll(net.minecraft.server.MinecraftServer server) {
+        for (ServerPlayerEntity player : server.getPlayerList().getPlayers()) invitePlayerToGP(player);
     }
 
     public static List<String> getRegisteredPilotNames() {
-        activePilotsList.removeIf(p -> p == null || !p.isAlive() || p.hasDisconnected());
+        activePilotsList.clear();
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server != null) for (ServerPlayerEntity p : server.getPlayerList().getPlayers())
+            if (registeredPilots.contains(p.getUUID())) activePilotsList.add(p);
 
         activePilotsList.sort((p1, p2) -> {
             int laps1 = RaceStateManager.INSTANCE.getLapsCompleted(p1.getUUID());
@@ -251,11 +279,11 @@ public class GPManager {
             }
         }
 
-        return names.isEmpty() ? Collections.singletonList("NO PILOTS REGISTERED") : names;
+        return names;
     }
 
     public static void registerPilot(ServerPlayerEntity player) {
-        if (player != null) {
+        if (player != null && isParticipant(player.getUUID())) {
             registeredPilots.add(player.getUUID());
             if (!activePilotsList.contains(player)) {
                 activePilotsList.add(player);
@@ -281,7 +309,7 @@ public class GPManager {
     public static void registerAllOnlinePlayers(net.minecraft.server.MinecraftServer server) {
         if (server == null) return;
         for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
-            registerPilot(p);
+            invitePlayerToGP(p);
         }
         syncToAllClients();
     }

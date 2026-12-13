@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.logic;
 
+import com.creepergreg.mmcustomservermod.client.BlockifyConfig;
 import com.google.gson.Gson;
 
 import java.io.InputStreamReader;
@@ -12,19 +13,13 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class ImageApiService {
-    public static final String API_BASE = "https://minecraftmodde.creepergreg951.eu/api.php";
-    public static final String API_KEY = "675ca511307bf1ecd6df4142308cd3fa7132e6a6"; // Remplacez par votre clé secrète
-
     private static final Gson GSON = new Gson();
 
-    /**
-     * Vérifie l'état de la connexion (Action: ping)
-     */
     public static CompletableFuture<Boolean> ping() {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String urlStr = API_BASE + "?key=" + API_KEY + "&action=ping";
-                HttpURLConnection conn = openConnection(urlStr);
+                String urlStr = BlockifyConfig.API_URL + "?action=ping";
+                HttpURLConnection conn = openConnection(urlStr, false);
                 if (conn.getResponseCode() == 200) {
                     try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
                         ApiResponse res = GSON.fromJson(reader, ApiResponse.class);
@@ -38,22 +33,16 @@ public class ImageApiService {
         });
     }
 
-    /**
-     * Récupère la liste des images pour un joueur donné (Action: list)
-     */
     public static CompletableFuture<List<ImageData>> fetchImagesForPlayer(String playerName) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String encodedPlayer = URLEncoder.encode(playerName, StandardCharsets.UTF_8.name());
-                String urlStr = API_BASE + "?key=" + API_KEY + "&action=list&player=" + encodedPlayer;
+                String encodedPlayer = URLEncoder.encode(playerName != null ? playerName : "", StandardCharsets.UTF_8.name());
+                String urlStr = BlockifyConfig.API_URL + "?action=list&player=" + encodedPlayer;
 
-                HttpURLConnection conn = openConnection(urlStr);
+                HttpURLConnection conn = openConnection(urlStr, true);
                 if (conn.getResponseCode() == 200) {
                     try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
-                        ApiResponse res = GSON.fromJson(reader, ApiResponse.class);
-                        if (res != null && res.isSuccess()) {
-                            return res.getImages();
-                        }
+                        return normalizeAndExtract(GSON.fromJson(reader, ApiResponse.class));
                     }
                 }
             } catch (Exception e) {
@@ -63,11 +52,24 @@ public class ImageApiService {
         });
     }
 
-    private static HttpURLConnection openConnection(String urlStr) throws Exception {
-        URL url = new URL(urlStr);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+    private static List<ImageData> normalizeAndExtract(ApiResponse res) {
+        if (res == null || !res.isSuccess()) return Collections.emptyList();
+        List<ImageData> list = res.getImages();
+        for (ImageData img : list) {
+            if (img != null && img.getUrl() != null) {
+                img.setUrl(BlockifyConfig.resolveRelativeUrl(img.getUrl()));
+            }
+        }
+        return list;
+    }
+
+    private static HttpURLConnection openConnection(String urlStr, boolean withModKey) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setRequestMethod("GET");
-        conn.setRequestProperty("User-Agent", "MMCustomMod/1.0");
+        conn.setRequestProperty("User-Agent", "MMCustomMod/2.0");
+        if (withModKey) {
+            conn.setRequestProperty("X-API-Key", BlockifyConfig.API_KEY);
+        }
         conn.setConnectTimeout(6000);
         conn.setReadTimeout(6000);
         return conn;

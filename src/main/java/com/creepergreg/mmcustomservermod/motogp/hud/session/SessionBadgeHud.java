@@ -64,33 +64,8 @@ public class SessionBadgeHud implements IHudComponent {
         return Math.max(96, currentBadgeWidth);
     }
 
-    public static String formatSessionLabel(String rawSession, String category) {
-        if (rawSession == null || rawSession.trim().isEmpty() || rawSession.equalsIgnoreCase("none")) {
-            return "";
-        }
-        String s = rawSession.replace("_", " ").trim().toUpperCase();
-        switch (s) {
-            case "FP1": return "FP1";
-            case "PR":
-            case "PRACTICE": return "PRACTICE";
-            case "FP2": return "FP2";
-            case "Q1": return "QUALIFYING 1";
-            case "Q2": return "QUALIFYING 2";
-            case "WUP":
-            case "WARM UP": return "WUP";
-            case "SPR":
-            case "SPRINT": return "SPRINT";
-            case "RAC":
-            case "RACE":
-            case "GPRAC":
-            case "GRAND PRIX":
-                if (category != null && (category.equalsIgnoreCase("Moto2") || category.equalsIgnoreCase("Moto3"))) {
-                    return "RACE";
-                } else {
-                    return "GRAND PRIX";
-                }
-            default: return s;
-        }
+    public static String formatSessionLabel(String session, String category) {
+        return com.creepergreg.mmcustomservermod.motogp.logic.RaceSessionRules.label(session, category);
     }
 
     public static boolean isTimedSession(String session) {

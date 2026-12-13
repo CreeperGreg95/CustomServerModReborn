@@ -1,8 +1,7 @@
-
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "NCD",
+    "CNC",
     "ABA",
     "GEG"
   ],
@@ -12,9 +11,6 @@
     },
     "C": {
       "item": "minecraft:end_crystal"
-    },
-    "D": {
-      "item": "minecraft:dragon_head"
     },
     "A": {
       "item": "minecraft:ancient_debris"
@@ -31,6 +27,6 @@
   },
   "result": {
     "item": "minecraft:dragon_breath",
-    "count": 4
+    "count": 2
   }
 }

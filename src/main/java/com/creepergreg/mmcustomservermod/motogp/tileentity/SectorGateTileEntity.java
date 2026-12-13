@@ -68,4 +68,6 @@ public class SectorGateTileEntity extends TileEntity {
         setChanged();
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
+    @Override
+    public double getViewDistance() { return 256.0D; }
 }

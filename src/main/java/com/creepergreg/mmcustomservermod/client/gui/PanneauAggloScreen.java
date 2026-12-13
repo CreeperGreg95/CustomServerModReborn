@@ -89,15 +89,16 @@ public class PanneauAggloScreen extends Screen {
             b.setMessage(new StringTextComponent("Mât: " + poleHeight + " bloc" + (poleHeight > 1 ? "s" : "")));
         }));
 
-        // 7. Coche "Bloqué permanent" (à gauche)
+        // 7. Coche "Bloquer définitivement" (à gauche)
         this.lockedCheckbox = this.addButton(new CheckboxButton(
                 midX - 110,
                 midY + 68,
                 120,
                 20,
-                new StringTextComponent("Bloqué permanent"),
+                new StringTextComponent("Bloquer définitivement"),
                 tileEntity.isLocked()
         ));
+        this.lockedCheckbox.active = tileEntity != null && PanelLockAccess.canLock(tileEntity.getOwnerUUID());
 
         // 8. Bouton Sauvegarder (à droite)
         this.addButton(new Button(midX + 15, midY + 68, 95, 20, new StringTextComponent("Sauvegarder"), (b) -> {

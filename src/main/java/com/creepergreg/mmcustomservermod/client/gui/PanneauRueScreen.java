@@ -342,7 +342,8 @@ public class PanneauRueScreen extends ContainerScreen<PanneauRueContainer> {
 
             // Clic sur la checkbox ou son label
             if (isHoveringCheckbox(mx, my) || isHoveringLabel(mx, my)) {
-                isPermaLocked = !isPermaLocked;
+                net.minecraft.tileentity.TileEntity tile = this.minecraft.level.getBlockEntity(this.menu.pos);
+                if (tile instanceof PanneauRueTileEntity && PanelLockAccess.canLock(((PanneauRueTileEntity) tile).getOwnerUUID())) isPermaLocked = !isPermaLocked;
                 return true;
             }
         }

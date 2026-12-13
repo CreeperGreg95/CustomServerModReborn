@@ -28,6 +28,9 @@ public class MotoGPPlanningScreen extends Screen {
 
     @Override
     protected void init() {
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            if (CATEGORIES[i].equalsIgnoreCase(ClientRaceData.category)) catIndex = i;
+        }
         int leftX = this.width / 2 - 190;
         int rightX = this.width / 2 + 10;
         int startY = 40;
@@ -116,6 +119,9 @@ public class MotoGPPlanningScreen extends Screen {
         this.renderBackground(matrixStack);
         drawCenteredString(matrixStack, this.font, new StringTextComponent("§6🏁 Direction de Course - Planning MotoGP 🏁"), this.width / 2, 12, 0xFFFFFF);
 
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            if (CATEGORIES[i].equalsIgnoreCase(ClientRaceData.category)) catIndex = i;
+        }
         int leftX = this.width / 2 - 190;
         int rightX = this.width / 2 + 10;
         int startY = 40;

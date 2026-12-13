@@ -85,4 +85,6 @@ public class PanneauRueRenderer extends TileEntityRenderer<PanneauRueTileEntity>
 
         ms.popPose();
     }
+    @Override
+    public boolean shouldRenderOffScreen(PanneauRueTileEntity tile) { return true; }
 }

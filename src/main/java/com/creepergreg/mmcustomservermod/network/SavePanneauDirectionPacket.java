@@ -85,7 +85,7 @@ public class SavePanneauDirectionPacket {
     public static void handle(SavePanneauDirectionPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayerEntity player = ctx.get().getSender();
-            if (player != null) {
+            if (player != null && player.distanceToSqr(msg.pos.getX()+0.5D, msg.pos.getY()+0.5D, msg.pos.getZ()+0.5D) <= 4096D && player.level.isLoaded(msg.pos)) {
                 TileEntity te = player.level.getBlockEntity(msg.pos);
                 if (te instanceof PanneauDirectionTileEntity) {
                     PanneauDirectionTileEntity tile = (PanneauDirectionTileEntity) te;
@@ -94,7 +94,8 @@ public class SavePanneauDirectionPacket {
                     boolean hasKey = player.getMainHandItem().getItem() instanceof PanneauModifierItem
                             || player.getOffhandItem().getItem() instanceof PanneauModifierItem;
 
-                    if (!tile.isLocked() || (isOwner && hasKey)) {
+                    if (msg.locked != tile.isLocked() && !(isOwner && hasKey)) return;
+                        if (!tile.isLocked() || (isOwner && hasKey)) {
                         if (tile.getOwnerUUID() == null) {
                             tile.setOwnerUUID(player.getUUID());
                         }

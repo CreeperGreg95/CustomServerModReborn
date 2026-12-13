@@ -29,51 +29,6 @@ import java.util.Map;
 )
 public class MotoGPClientEvents {
 
-    // ─── Étape 1 : déclarer les 9 modèles d'état à charger ──────────────────
-    @SubscribeEvent
-    public static void onModelRegistry(ModelRegistryEvent event) {
-        for (TrackLightTileEntity.LightState ls : TrackLightTileEntity.LightState.values()) {
-            ResourceLocation loc = new ResourceLocation(
-                    MMCustomMod.MOD_ID,
-                    "block/track_light_" + ls.name().toLowerCase()
-            );
-            ModelLoader.addSpecialModel(loc);
-        }
-    }
-
-    // ─── Étape 2 : remplacer les 4 variantes de facing par notre BakedModel ─
-    @SubscribeEvent
-    public static void onModelBake(ModelBakeEvent event) {
-        Map<TrackLightTileEntity.LightState, IBakedModel> stateModels =
-                new EnumMap<>(TrackLightTileEntity.LightState.class);
-
-        for (TrackLightTileEntity.LightState ls : TrackLightTileEntity.LightState.values()) {
-            ResourceLocation loc = new ResourceLocation(
-                    MMCustomMod.MOD_ID,
-                    "block/track_light_" + ls.name().toLowerCase()
-            );
-            IBakedModel model = event.getModelRegistry().get(loc);
-            if (model != null) {
-                stateModels.put(ls, model);
-            }
-        }
-
-        String[] variants = {"facing=north", "facing=south", "facing=east", "facing=west"};
-        for (String variant : variants) {
-            ModelResourceLocation mrl = new ModelResourceLocation(
-                    new ResourceLocation(MMCustomMod.MOD_ID, "track_light"),
-                    variant
-            );
-            IBakedModel original = event.getModelRegistry().get(mrl);
-            if (original != null) {
-                event.getModelRegistry().put(
-                        mrl,
-                        new TrackLightBakedModel(stateModels, original)
-                );
-            }
-        }
-    }
-
     // ─── Étape 3 : render layer (cutout pour transparence) ───────────────────
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {

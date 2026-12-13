@@ -24,12 +24,18 @@
   },
   "mgp_no_live": {
     "sounds": [
-      "minecraftmodde:mgpnolive"
+      {
+        "name": "minecraftmodde:mgpnolive",
+        "stream": true
+      }
     ]
   },
   "mgp_opening_sequence": {
     "sounds": [
-      "minecraftmodde:mgpopeningsequence"
+      {
+        "name": "minecraftmodde:mgpopeningsequence",
+        "stream": true
+      }
     ]
   },
   "mgp_opening_titles_1": {

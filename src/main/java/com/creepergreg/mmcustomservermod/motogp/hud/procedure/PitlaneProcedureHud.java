@@ -18,6 +18,7 @@ public class PitlaneProcedureHud implements IHudComponent {
     private static final ResourceLocation FONT_WIDE = new ResourceLocation("minecraftmodde", "mgpdisplaymediumwide");
 
     private RacePhase lastPhase = RacePhase.IDLE;
+    private boolean lastRestartActive = false;
     private long phaseChangeTime = 0L;
 
     @Override
@@ -32,13 +33,19 @@ public class PitlaneProcedureHud implements IHudComponent {
 
     @Override
     public void render(MatrixStack ms, Minecraft mc, FontRenderer font, float partialTicks) {
-        if (!isVisible()) return;
+        if (!isVisible()) {
+            lastRestartActive = false;
+            lastPhase = ClientRaceData.phase;
+            return;
+        }
 
         long now = System.currentTimeMillis();
-        if (ClientRaceData.phase != lastPhase) {
+        boolean restartActive = ClientRaceData.restartCountdownSec > 0;
+        if (ClientRaceData.phase != lastPhase || (restartActive && !lastRestartActive)) {
             lastPhase = ClientRaceData.phase;
             phaseChangeTime = now;
         }
+        lastRestartActive = restartActive;
 
         long elapsedMs = now - phaseChangeTime;
         RacePhase phase = ClientRaceData.phase;
@@ -64,7 +71,7 @@ public class PitlaneProcedureHud implements IHudComponent {
             contentColor = 0xFFFFFFFF;
         } else if (phase == RacePhase.SIGHTING_LAP) {
             headerText = "PIT LANE CLOSES IN";
-            redLightOn = true;
+            redLightOn = false;
             greenLightOn = true;
             contentText = String.format("%02d:%02d", sec / 60, sec % 60);
             contentColor = elapsedMs < 5000L ? 0xFF00FF00 : 0xFFFFFFFF;
