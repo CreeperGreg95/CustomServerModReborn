@@ -327,7 +327,11 @@ public class GPManager {
             com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState state =
                     com.creepergreg.mmcustomservermod.motogp.tileentity.FlagPanelTileEntity.FlagState.valueOf(stateName.toUpperCase());
 
-            CircuitFlagManager.setCircuitFlag(world, circuitId, state);
+            // /gp flag is an explicit Race Direction override and must be able
+            // to display the requested flag even when a higher-priority flag
+            // is currently active. Automatic flag changes still use the
+            // priority-aware CircuitFlagManager.setCircuitFlag path.
+            CircuitFlagManager.forceCircuitFlag(world, circuitId, state);
             syncToAllClients();
         } catch (IllegalArgumentException ignored) {}
     }

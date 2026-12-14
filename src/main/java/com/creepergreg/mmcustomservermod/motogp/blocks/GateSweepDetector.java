@@ -1,6 +1,7 @@
 package com.creepergreg.mmcustomservermod.motogp.blocks;
 
 import com.creepergreg.mmcustomservermod.motogp.logic.SectorManager;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceSpeedometer;
 import com.creepergreg.mmcustomservermod.motogp.logic.RaceSafetyManager;
 import com.creepergreg.mmcustomservermod.motogp.tileentity.SectorGateTileEntity;
 import net.minecraft.block.BlockState;
@@ -11,8 +12,9 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.server.ServerWorld;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.*;
 
@@ -20,6 +22,7 @@ import java.util.*;
  * Detection centralisee a la FIN du tick monde : le deplacement du vehicule
  * est connu, et les passages dans un meme tick sont tries geometriquement.
  */
+@Mod.EventBusSubscriber(modid = "minecraftmodde")
 public final class GateSweepDetector {
     private GateSweepDetector() {}
 
@@ -27,18 +30,16 @@ public final class GateSweepDetector {
     private static final Map<ServerWorld, Map<BlockPos, Gate>> GATES = new WeakHashMap<>();
     private static final Map<ServerWorld, Map<UUID, Sample>> SAMPLES = new WeakHashMap<>();
 
-    static {
-        MinecraftForge.EVENT_BUS.addListener(GateSweepDetector::onWorldTick);
-    }
-
     private static final class Sample {
         long tick;
         int entityId;
         AxisAlignedBB box;
-        Sample(long tick, int entityId, AxisAlignedBB box) {
+        final RaceSpeedometer speedometer;
+        Sample(long tick, int entityId, AxisAlignedBB box, RaceSpeedometer speedometer) {
             this.tick = tick;
             this.entityId = entityId;
             this.box = box;
+            this.speedometer = speedometer;
         }
     }
 
@@ -68,12 +69,12 @@ public final class GateSweepDetector {
         GATES.computeIfAbsent(world, w -> new HashMap<>()).put(pos.immutable(), Gate.LONG_LAP);
     }
 
-    private static void onWorldTick(TickEvent.WorldTickEvent event) {
+    @SubscribeEvent
+    public static void onWorldTick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof ServerWorld)) return;
         ServerWorld world = (ServerWorld) event.world;
         long tick = world.getGameTime();
-        Map<BlockPos, Gate> gates = GATES.get(world);
-        if (gates == null || gates.isEmpty()) return;
+        Map<BlockPos, Gate> gates = GATES.getOrDefault(world, Collections.emptyMap());
         Map<UUID, Sample> samples = SAMPLES.computeIfAbsent(world, w -> new HashMap<>());
         Set<UUID> online = new HashSet<>();
 
@@ -87,7 +88,9 @@ public final class GateSweepDetector {
             AxisAlignedBB current = moving.getBoundingBox();
             int entityId = moving.getId();
             Sample last = samples.get(uuid);
-            if (last != null && last.entityId == entityId && last.tick == tick - 1
+            RaceSpeedometer speedometer = last == null ? new RaceSpeedometer() : last.speedometer;
+            int speed = speedometer.sample(player, moving, tick);
+            if (!gates.isEmpty() && last != null && last.entityId == entityId && last.tick == tick - 1
                     && current.getCenter().distanceToSqr(last.box.getCenter()) < 4096D) {
                 List<Crossing> found = new ArrayList<>();
                 Iterator<Map.Entry<BlockPos, Gate>> it = gates.entrySet().iterator();
@@ -150,13 +153,10 @@ public final class GateSweepDetector {
                         else SectorManager.onPlayerPassGate(player, crossing.sector, crossing.exit);
                     }
                 }
-                if (RaceSafetyManager.inPits(uuid)) {
-                    double dx = current.getCenter().x - last.box.getCenter().x;
-                    double dz = current.getCenter().z - last.box.getCenter().z;
-                    RaceSafetyManager.enforcePitLaneSpeed(player, Math.sqrt(dx * dx + dz * dz) * 20.0D);
-                }
             }
-            samples.put(uuid, new Sample(tick, entityId, current));
+            // Check after applying the gate transitions so the exit tick is exempt.
+            RaceSafetyManager.enforcePitLaneSpeed(player, speed);
+            samples.put(uuid, new Sample(tick, entityId, current, speedometer));
         }
         samples.keySet().retainAll(online);
     }

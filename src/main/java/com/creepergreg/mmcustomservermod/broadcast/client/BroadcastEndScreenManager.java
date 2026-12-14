@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.broadcast.client;
 
+import com.creepergreg.mmcustomservermod.broadcast.BroadcastRegistries;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.NativeImage;
@@ -66,6 +67,7 @@ public final class BroadcastEndScreenManager {
     }
 
     public static void start(String circuitId, long startedAt) {
+        if (!BroadcastRegistries.LIVE_SCREENS_ENABLED) return;
         String key = normalize(circuitId);
         if (key.isEmpty()) return;
         ScreenState old = STATES.remove(key);

@@ -30,10 +30,11 @@ public final class RaceSafetyManager {
  public static boolean isDisqualified(UUID id) { return DISQUALIFIED.contains(id); }
  public static boolean inPits(UUID id) { return IN_PITS.contains(id); }
  public static int returnSeconds(UUID id) { return IN_PITS.contains(id)?0:RaceSafetyRules.secondsLeft(RETURN_BY.getOrDefault(id,0L),System.currentTimeMillis()); }
- public static void enforcePitLaneSpeed(ServerPlayerEntity player, double blocksPerSecond) {
+ public static void enforcePitLaneSpeed(ServerPlayerEntity player, int speedBps) {
   UUID id=player.getUUID();
-  if(!eligible(id) || !IN_PITS.contains(id) || blocksPerSecond<=30.0D || !SPEED_LIMIT_PENALTIED.add(id)) return;
-  PenaltyManager.addSpeedLimitLLP(player);
+  if (speedBps <= RaceSpeedometer.PIT_LIMIT_BPS || !IN_PITS.contains(id)
+          || !eligible(id) || SPEED_LIMIT_PENALTIED.contains(id)) return;
+  if (PenaltyManager.addSpeedLimitLLP(player, speedBps)) SPEED_LIMIT_PENALTIED.add(id);
  }
  public static void disqualify(ServerPlayerEntity player, String reason) {
   if(player==null) return;

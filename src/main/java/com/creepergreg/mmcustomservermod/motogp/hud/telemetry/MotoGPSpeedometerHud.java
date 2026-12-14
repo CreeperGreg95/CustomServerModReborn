@@ -6,12 +6,14 @@ import com.creepergreg.mmcustomservermod.motogp.hud.common.PilotIdentityHud;
 import com.creepergreg.mmcustomservermod.motogp.client.MotoGPHudScaleSettings;
 import com.creepergreg.mmcustomservermod.motogp.hud.results.SessionResultsHud;
 import com.creepergreg.mmcustomservermod.motogp.logic.RacePhase;
+import com.creepergreg.mmcustomservermod.motogp.logic.RaceSpeedometer;
 import com.creepergreg.mmcustomservermod.motogp.network.ClientRaceData;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.AbstractGui;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.util.text.StringTextComponent;
@@ -29,8 +31,6 @@ public class MotoGPSpeedometerHud implements IHudComponent {
     public static ResourceLocation FONT_SPEED_DIGITS = HudRenderUtils.FONT_GP;
     public static ResourceLocation FONT_NUMBER_BADGE = HudRenderUtils.FONT_GP;
     public static ResourceLocation FONT_TEXT          = HudRenderUtils.FONT_SESSION;
-
-    private static double smoothedSpeedBps = 0.0;
 
     @Override
     public boolean isVisible() {
@@ -53,14 +53,11 @@ public class MotoGPSpeedometerHud implements IHudComponent {
         RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
 
         // 1. Calcul physique de la vitesse et détection de recul
-        Vector3d vel = mc.player.getDeltaMovement();
-        Vector3d look = mc.player.getViewVector(1.0f);
-
-        double currentBps = Math.sqrt(vel.x * vel.x + vel.z * vel.z) * 20.0;
-        smoothedSpeedBps += (currentBps - smoothedSpeedBps) * 0.25;
-        int speedDisplay = (int) Math.round(smoothedSpeedBps);
-
-        double dotProduct = (vel.x * look.x) + (vel.z * look.z);
+        Entity moving = mc.player;
+        while (moving.getVehicle() != null) moving = moving.getVehicle();
+        Vector3d look = moving.getViewVector(1.0f);
+        int speedDisplay = ClientRaceData.speedometerBps;
+        double dotProduct = (moving.getX() - moving.xo) * look.x + (moving.getZ() - moving.zo) * look.z;
         boolean isReversing = speedDisplay > 0 && dotProduct < -0.01;
 
         // Rapports : -1 = R, 0 = N, 1 à 6 = Marche avant
@@ -81,8 +78,7 @@ public class MotoGPSpeedometerHud implements IHudComponent {
         int centerX = screenWidth - 52;
         int topY = screenHeight - 62;
 
-        // Ce HUD est rendu via son propre événement Forge et n'est pas dans
-        // MotoGPHudManager. Appliquer ici le même facteur, ancré en bas à droite.
+        // Appliquer ici le facteur du HUD, ancré en bas à droite.
         float hudScale = MotoGPHudScaleSettings.getScale();
         ms.pushPose();
         ms.translate(screenWidth * (1f - hudScale), screenHeight * (1f - hudScale), 0f);
@@ -153,7 +149,7 @@ public class MotoGPSpeedometerHud implements IHudComponent {
         // Rainure
         AbstractGui.fill(ms, barX, barY, barX + barW, barY + 2, 0x6622222A);
 
-        double speedRatio = Math.min(1.0, smoothedSpeedBps / 30.0);
+        double speedRatio = Math.min(1.0, speedDisplay / (double) RaceSpeedometer.PIT_LIMIT_BPS);
         int fillW = (int) (barW * speedRatio);
 
         if (fillW > 0) {

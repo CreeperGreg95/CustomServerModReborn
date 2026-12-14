@@ -26,7 +26,7 @@ import net.minecraft.client.gui.screen.inventory.CreativeScreen;
 import net.minecraft.client.gui.screen.inventory.InventoryScreen;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
-import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
 
@@ -81,15 +81,15 @@ public class MotoGPHudManager {
     }
 
     @SubscribeEvent
-    public void onRenderTick(TickEvent.RenderTickEvent event) {
+    public void onRenderWorldLast(RenderWorldLastEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (event.phase != TickEvent.Phase.END || !mc.options.hideGui
-                || mc.screen != null || mc.getOverlay() != null
+        if (!mc.options.hideGui || mc.screen != null || mc.getOverlay() != null
                 || mc.player == null || mc.level == null || CameraRenderManager.isRenderingCamera
                 || (!ClientRaceData.hudVisible && !HudAnimationController.isVisible())) return;
 
-        // GameRenderer skips IngameGui.render with F1 enabled. Render directly
-        // into the main framebuffer before Minecraft presents it to the window.
+        // F1 skips IngameGui.render during ordinary play. Render at the end of
+        // the main world pass, while its framebuffer is still active; the
+        // RenderTick END hook runs after that frame has already been presented.
         RenderSystem.matrixMode(GL11.GL_PROJECTION);
         RenderSystem.pushMatrix();
         RenderSystem.loadIdentity();
@@ -108,7 +108,7 @@ public class MotoGPHudManager {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.color4f(1, 1, 1, 1);
-            renderMotoGPHud(new MatrixStack(), event.renderTickTime);
+            renderMotoGPHud(new MatrixStack(), event.getPartialTicks());
         } finally {
             RenderSystem.color4f(1, 1, 1, 1);
             RenderSystem.disableBlend();

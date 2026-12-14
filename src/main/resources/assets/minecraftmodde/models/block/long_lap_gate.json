@@ -1,4 +1,4 @@
 {
-  "parent": "minecraft:block/cube_all",
-  "textures": { "all": "minecraft:block/yellow_stained_glass" }
+  "parent": "minecraftmodde:block/gate_plate",
+  "textures": { "plate": "minecraft:block/yellow_concrete" }
 }

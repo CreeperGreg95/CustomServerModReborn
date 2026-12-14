@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "refmap": "minecraftmodde.refmap.json",
   "client": [
-    "MixinMainWindow"
+    "MixinCameraWorldRenderer"
   ],
   "injectors": {
     "defaultRequire": 1

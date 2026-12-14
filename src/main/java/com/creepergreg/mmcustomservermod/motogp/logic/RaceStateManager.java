@@ -706,7 +706,17 @@ public class RaceStateManager {
                     if (newRestartSec <= 0) {
                         restartTimer.stop();
                         restartCountdownSec = 0;
-                        CircuitFlagManager.setCircuitFlag(server.overworld(), GPManager.getCurrentHashtag(), FlagPanelTileEntity.FlagState.GREEN_FLASHING);
+                        // L'ouverture est la fin explicite du RED FLAG. Le setter
+                        // normal respecte la priorite des drapeaux et refuserait
+                        // donc GREEN (priorite inferieure) tant que RED est actif.
+                        // Remplacer uniquement le rouge attendu conserve la priorite
+                        // generale tout en debloquant le chrono et la pit lane.
+                        if (!CircuitFlagManager.replaceCircuitFlag(server.overworld(),
+                                GPManager.getCurrentHashtag(), FlagPanelTileEntity.FlagState.RED_FLASHING,
+                                FlagPanelTileEntity.FlagState.GREEN_FLASHING)) {
+                            CircuitFlagManager.setCircuitFlag(server.overworld(),
+                                    GPManager.getCurrentHashtag(), FlagPanelTileEntity.FlagState.GREEN_FLASHING);
+                        }
                         broadcastChatMessage(server, "§a[MotoGP] PITLANE OUVERTE ! Drapeau vert — reprise de la séance.");
                         phaseTimer.resume();
                     }

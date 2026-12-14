@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.broadcast.client;
 
+import com.creepergreg.mmcustomservermod.broadcast.BroadcastRegistries;
 import com.creepergreg.mmcustomservermod.broadcast.tileentity.CameraTileEntity;
 import com.creepergreg.mmcustomservermod.motogp.hud.session.SessionBadgeHud;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
@@ -7,31 +8,33 @@ import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.AbstractGui;
-import net.minecraft.client.renderer.IRenderTypeBuffer;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.settings.GraphicsFanciness;
 import net.minecraft.client.settings.PointOfView;
 import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.ArmorStandEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.util.math.vector.Vector3f;
+import net.minecraft.util.math.vector.Matrix4f;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.EntityViewRenderEvent;
-import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.common.Mod;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.GL11;
 
 import java.util.*;
+import java.lang.reflect.Field;
 
 @Mod.EventBusSubscriber(modid = "minecraftmodde", value = Dist.CLIENT)
 public class CameraRenderManager {
@@ -42,23 +45,27 @@ public class CameraRenderManager {
     public static boolean enableTimingTowerCycle = false;
 
     public static boolean isRenderingCamera = false;
+    // Compatibility with the old, unregistered MixinMainWindow in overlay installs.
     public static Framebuffer activeFbo = null;
-    public static float activeCameraFov = 45.0f;
     public static BlockPos activeCameraPos = null;
     public static String activeTargetName = "";
 
     public static final Map<String, List<ClientCameraData>> CIRCUIT_CAMERAS = new HashMap<>();
     private static final Map<String, Framebuffer> CIRCUIT_FBOS = new HashMap<>();
     private static final Map<String, ResourceLocation> CIRCUIT_TEXTURES = new HashMap<>();
-    private static final Set<String> VISIBLE_CIRCUITS = new HashSet<>();
+    private static final Set<String> VISIBLE_CIRCUITS = new LinkedHashSet<>();
+    private static final Set<String> READY_TEXTURES = new HashSet<>();
     private static final Map<String, String> LAST_RENDERED_CAM_ID = new HashMap<>();
 
     private static ArmorStandEntity dummyCameraEntity = null;
-    private static long lastRenderTimeNanos = 0L;
-
-    private static int fboWidth = 320;
-    private static int fboHeight = 180;
-    private static int targetFps = 15;
+    private static final Logger LOGGER = LogManager.getLogger("CSM Broadcast");
+    private static final Field MAIN_RENDER_TARGET_FIELD =
+            ObfuscationReflectionHelper.findField(Minecraft.class, "mainRenderTarget");
+    private static final long MIN_CAPTURE_INTERVAL = 100_000_000L;
+    private static long nextCaptureNanos;
+    private static long nextErrorLogNanos;
+    private static String lastScheduledCircuit;
+    private static Object currentWorld;
 
     public static class ClientCameraData {
         public final String cameraId;
@@ -82,19 +89,6 @@ public class CameraRenderManager {
         }
     }
 
-    public static void detectGpuProfile() {
-        String gpu = GL11.glGetString(GL11.GL_RENDERER);
-        if (gpu != null && gpu.toLowerCase(Locale.ROOT).contains("intel")) {
-            fboWidth = 320;
-            fboHeight = 180;
-            targetFps = 15;
-        } else if (gpu != null && (gpu.contains("RTX") || gpu.contains("RX 6") || gpu.contains("RX 7"))) {
-            fboWidth = 1280;
-            fboHeight = 720;
-            targetFps = 30;
-        }
-    }
-
     public static boolean hasActiveCameras(String circuitId) {
         List<ClientCameraData> cams = CIRCUIT_CAMERAS.get(circuitId);
         return cams != null && !cams.isEmpty();
@@ -106,45 +100,66 @@ public class CameraRenderManager {
         }
     }
 
+    /** Read only: a world render may bind and sample this texture, never allocate it. */
     public static ResourceLocation getBroadcastTexture(String circuitId) {
-        if (circuitId == null || circuitId.isEmpty()) return null;
-
-        if (!CIRCUIT_TEXTURES.containsKey(circuitId)) {
-            Framebuffer fbo = CIRCUIT_FBOS.computeIfAbsent(circuitId,
-                    id -> new Framebuffer(fboWidth, fboHeight, true, Minecraft.ON_OSX));
-            String safeId = circuitId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
-            ResourceLocation resLoc = new ResourceLocation("minecraftmodde", "broadcast_fbo_" + safeId);
-            Minecraft.getInstance().getTextureManager().register(resLoc, new FboTexture(fbo));
-            CIRCUIT_TEXTURES.put(circuitId, resLoc);
-        }
-        return CIRCUIT_TEXTURES.get(circuitId);
+        return READY_TEXTURES.contains(circuitId) ? CIRCUIT_TEXTURES.get(circuitId) : null;
     }
 
-    public static double getMaxAllowedDistance() {
-        int renderDistBlocks = (Minecraft.getInstance().options.renderDistance - 2) * 16;
-        return Math.max(32.0D, Math.min(400.0D, renderDistBlocks));
+    private static Framebuffer getOrCreateFramebuffer(Minecraft mc, String circuitId) {
+        Framebuffer existing = CIRCUIT_FBOS.get(circuitId);
+        if (existing != null) return existing;
+
+        // Keep the same aspect ratio as the world projection without changing the main window.
+        int width = Math.max(1, mc.getWindow().getWidth());
+        int height = Math.max(1, mc.getWindow().getHeight());
+        double scale = Math.min(320.0 / width, 240.0 / height);
+        Framebuffer fbo = new Framebuffer(Math.max(1, (int) (width * scale)),
+                Math.max(1, (int) (height * scale)), true, Minecraft.ON_OSX);
+        CIRCUIT_FBOS.put(circuitId, fbo);
+        String safeId = circuitId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+        ResourceLocation texture = new ResourceLocation("minecraftmodde",
+                "broadcast_fbo_" + CIRCUIT_FBOS.size() + "_" + safeId);
+        mc.getTextureManager().register(texture, new FboTexture(fbo));
+        CIRCUIT_TEXTURES.put(circuitId, texture);
+        return fbo;
     }
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (!BroadcastRegistries.LIVE_SCREENS_ENABLED) return;
         if (event.phase != TickEvent.Phase.START || isRenderingCamera) return;
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || mc.getConnection() == null || VISIBLE_CIRCUITS.isEmpty()) return;
+        if (mc.level == null || mc.player == null || mc.getConnection() == null) return;
+        if (currentWorld != mc.level) {
+            READY_TEXTURES.clear();
+            LAST_RENDERED_CAM_ID.clear();
+            lastScheduledCircuit = null;
+            currentWorld = mc.level;
+        }
+        if (VISIBLE_CIRCUITS.isEmpty()) return;
 
         long now = Util.getNanos();
-        long frameIntervalNanos = 1_000_000_000L / targetFps;
-        if (now - lastRenderTimeNanos < frameIntervalNanos) return;
-        lastRenderTimeNanos = now;
+        if (now < nextCaptureNanos) {
+            VISIBLE_CIRCUITS.clear();
+            return;
+        }
 
-        List<String> circuitsToRender = new ArrayList<>(VISIBLE_CIRCUITS);
+        List<String> visible = new ArrayList<>(VISIBLE_CIRCUITS);
         VISIBLE_CIRCUITS.clear();
+        int first = (visible.indexOf(lastScheduledCircuit) + 1) % visible.size();
+        int maxDistance = Math.max(16, Math.min(128, (mc.options.renderDistance - 2) * 16));
+        nextCaptureNanos = now + MIN_CAPTURE_INTERVAL;
 
-        double maxDistSqr = Math.pow(getMaxAllowedDistance(), 2);
-
-        for (String circuitId : circuitsToRender) {
-            ClientCameraData cam = selectBestCameraForPlayer(mc, circuitId, maxDistSqr);
-            if (cam == null) continue;
+        for (int offset = 0; offset < visible.size(); offset++) {
+            String circuitId = visible.get((first + offset) % visible.size());
+            ClientCameraData cam = selectBestCameraForPlayer(mc, circuitId, maxDistance * maxDistance);
+            if (cam == null) {
+                // Keep the last complete frame if the camera chunk is briefly
+                // unavailable; dropping it here made connected screens go blank.
+                continue;
+            }
+            lastScheduledCircuit = circuitId;
 
             boolean isCameraCut = !cam.cameraId.equals(LAST_RENDERED_CAM_ID.get(circuitId));
             LAST_RENDERED_CAM_ID.put(circuitId, cam.cameraId);
@@ -194,7 +209,24 @@ public class CameraRenderManager {
             }
 
             activeTargetName = targetLabel;
-            renderCameraToFbo(circuitId, cam.x, cam.y, cam.z, cam.currentYaw, cam.currentPitch, fov, event.renderTickTime);
+            long start = Util.getNanos();
+            try {
+                renderCameraToFbo(circuitId, cam.x, cam.y, cam.z, cam.currentYaw, cam.currentPitch, fov, event.renderTickTime);
+                READY_TEXTURES.add(circuitId);
+            } catch (RuntimeException exception) {
+                READY_TEXTURES.remove(circuitId);
+                nextCaptureNanos = Util.getNanos() + 2_000_000_000L;
+                if (start >= nextErrorLogNanos) {
+                    LOGGER.warn("Camera capture failed for circuit {}", circuitId, exception);
+                    nextErrorLogNanos = start + 30_000_000_000L;
+                }
+            } finally {
+                long end = Util.getNanos();
+                // Share one budget across all screens and back off when a capture is expensive.
+                nextCaptureNanos = Math.max(nextCaptureNanos,
+                        Math.max(start + MIN_CAPTURE_INTERVAL, end + 5 * (end - start)));
+            }
+            break;
         }
     }
 
@@ -207,6 +239,10 @@ public class CameraRenderManager {
 
         for (ClientCameraData cam : cams) {
             if (mc.player.distanceToSqr(cam.x, cam.y, cam.z) > maxDistSqr) continue;
+            // The server may advertise cameras beyond the terrain it sent to this client.
+            BlockPos cameraBlock = new BlockPos(cam.x, cam.y - 0.5D, cam.z);
+            if (!mc.level.hasChunkAt(cameraBlock)) continue;
+            if (!(mc.level.getBlockEntity(cameraBlock) instanceof CameraTileEntity)) continue;
             if (cam.isLiveRegie && cam.targetEntityId != -1) return cam;
 
             int score = cam.interestScore + (cam.targetEntityId != -1 ? 50 : 0);
@@ -221,15 +257,18 @@ public class CameraRenderManager {
     private static void renderCameraToFbo(String circuitId, double x, double y, double z,
                                           float yaw, float pitch, float fov, float partialTicks) {
         Minecraft mc = Minecraft.getInstance();
-        getBroadcastTexture(circuitId);
-        Framebuffer fbo = CIRCUIT_FBOS.get(circuitId);
-        if (fbo == null) return;
+        Framebuffer fbo;
+        try {
+            fbo = getOrCreateFramebuffer(mc, circuitId);
+        } finally {
+            mc.getMainRenderTarget().bindWrite(true);
+        }
 
         if (dummyCameraEntity == null || dummyCameraEntity.level != mc.level) {
             dummyCameraEntity = new ArmorStandEntity(mc.level, x, y, z);
         }
 
-        float realEyeHeight = mc.player != null ? mc.player.getEyeHeight() : 1.62F;
+        float realEyeHeight = dummyCameraEntity.getEyeHeight();
         double radYaw = Math.toRadians(yaw);
         double lensX = x - Math.sin(radYaw) * 0.42D;
         double lensZ = z + Math.cos(radYaw) * 0.42D;
@@ -253,32 +292,49 @@ public class CameraRenderManager {
         dummyCameraEntity.xRotO = pitch;
 
         Entity originalCam = mc.getCameraEntity();
+        Framebuffer originalMainTarget = mc.getMainRenderTarget();
         boolean originalBobView = mc.options.bobView;
         PointOfView originalPov = mc.options.getCameraType();
+        GraphicsFanciness originalGraphics = mc.options.graphicsMode;
 
         isRenderingCamera = true;
-        activeFbo = fbo;
-        activeCameraFov = fov;
         activeCameraPos = new BlockPos(Math.floor(x), Math.floor(y - 0.5D), Math.floor(z));
 
-        RenderSystem.matrixMode(GL11.GL_MODELVIEW);
-        RenderSystem.pushMatrix();
-        RenderSystem.loadIdentity();
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableTexture();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        RenderSystem.enableAlphaTest();
-        RenderSystem.alphaFunc(GL11.GL_GREATER, 0.1F);
-        RenderSystem.disableBlend();
-        RenderSystem.enableCull();
-
+        boolean projectionPushed = false;
+        boolean modelViewPushed = false;
         try {
+            // Put every GL setup call under the cleanup block. A failed camera
+            // capture must never leave the normal player HUD/hand disabled.
+            RenderSystem.matrixMode(GL11.GL_PROJECTION);
+            RenderSystem.pushMatrix();
+            projectionPushed = true;
+            RenderSystem.matrixMode(GL11.GL_MODELVIEW);
+            RenderSystem.pushMatrix();
+            modelViewPushed = true;
+            RenderSystem.loadIdentity();
+            RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.enableTexture();
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.enableAlphaTest();
+            RenderSystem.alphaFunc(GL11.GL_GREATER, 0.1F);
+            RenderSystem.disableBlend();
+            RenderSystem.enableCull();
+
             mc.options.bobView = false;
             mc.options.setCameraType(PointOfView.FIRST_PERSON);
-            mc.setCameraEntity(dummyCameraEntity);
-            mc.gameRenderer.lightTexture().updateLightTexture(partialTicks);
+            // Fabulous composites into targets owned by the main view.
+            if (originalGraphics == GraphicsFanciness.FABULOUS) {
+                mc.options.graphicsMode = GraphicsFanciness.FANCY;
+            }
+            // cameraEntity is public in 1.16.5. Set the field directly so the
+            // capture does not invoke vanilla post-effect/shader resets.
+            mc.cameraEntity = dummyCameraEntity;
+            // Some vanilla world-render passes rebind Minecraft's main target
+            // mid-frame. Make that target the camera FBO for this capture so
+            // the terrain, sky and entities all land in the broadcast texture.
+            setMainRenderTarget(mc, fbo);
 
             fbo.clear(Minecraft.ON_OSX);
             fbo.bindWrite(true);
@@ -313,8 +369,8 @@ public class CameraRenderManager {
                 RenderSystem.popMatrix();
             } else {
                 // Rendu 3D pur de la piste + Badge LIVE discret en haut
-                mc.gameRenderer.renderLevel(partialTicks, Util.getNanos(), new MatrixStack());
-                mc.renderBuffers().bufferSource().endBatch();
+                renderBroadcastWorld(mc, fbo, fov, partialTicks, y);
+                fbo.bindWrite(true);
                 render2DBroadcastHud(mc, fbo);
             }
 
@@ -325,16 +381,76 @@ public class CameraRenderManager {
 
             fbo.unbindWrite();
         } finally {
-            RenderSystem.matrixMode(GL11.GL_MODELVIEW);
-            RenderSystem.popMatrix();
+            try {
+                if (modelViewPushed) {
+                    RenderSystem.matrixMode(GL11.GL_MODELVIEW);
+                    RenderSystem.popMatrix();
+                }
+                if (projectionPushed) {
+                    RenderSystem.matrixMode(GL11.GL_PROJECTION);
+                    RenderSystem.popMatrix();
+                }
+                RenderSystem.matrixMode(GL11.GL_MODELVIEW);
+                RenderSystem.colorMask(true, true, true, true);
+                setMainRenderTarget(mc, originalMainTarget);
+                mc.cameraEntity = originalCam;
+                mc.options.bobView = originalBobView;
+                mc.options.setCameraType(originalPov);
+                mc.options.graphicsMode = originalGraphics;
+            } finally {
+                activeCameraPos = null;
+                isRenderingCamera = false;
+                originalMainTarget.bindWrite(true);
+            }
+        }
+    }
 
-            mc.setCameraEntity(originalCam);
-            mc.options.bobView = originalBobView;
-            mc.options.setCameraType(originalPov);
-            activeFbo = null;
-            activeCameraPos = null;
-            isRenderingCamera = false;
-            mc.getMainRenderTarget().bindWrite(true);
+    private static void renderBroadcastWorld(Minecraft mc, Framebuffer fbo, float fov,
+                                             float partialTicks, double lensY) {
+        ActiveRenderInfo camera = mc.gameRenderer.getMainCamera();
+        camera.setup(mc.level, dummyCameraEntity, false, false, partialTicks);
+        // ActiveRenderInfo retains the main view's smoothed eye height.
+        Vector3d initialEye = camera.getPosition();
+        double correctedY = dummyCameraEntity.getY() + lensY - initialEye.y;
+        dummyCameraEntity.setPos(initialEye.x, correctedY, initialEye.z);
+        dummyCameraEntity.yo = correctedY;
+        dummyCameraEntity.yOld = correctedY;
+        camera.setup(mc.level, dummyCameraEntity, false, false, partialTicks);
+
+        MatrixStack view = new MatrixStack();
+        view.mulPose(Vector3f.XP.rotationDegrees(camera.getXRot()));
+        view.mulPose(Vector3f.YP.rotationDegrees(camera.getYRot() + 180.0F));
+        Matrix4f projection = Matrix4f.perspective(fov, (float) fbo.viewWidth / fbo.viewHeight,
+                0.05F, Math.max(128.0F, mc.options.renderDistance * 64.0F));
+        mc.gameRenderer.resetProjectionMatrix(projection);
+
+        // Call the world pass directly. GameRenderer also dispatches viewport overlays
+        // from other mods, some positioned relative to the player's own viewpoint.
+        mc.getProfiler().push("broadcast_world");
+        try {
+            mc.levelRenderer.renderLevel(view, partialTicks, Util.getNanos(), false,
+                    camera, mc.gameRenderer, mc.gameRenderer.lightTexture(), projection);
+        } finally {
+            mc.getProfiler().pop();
+        }
+
+        // Forge 1.16.5 skips the local player in the world entity loop when
+        // ActiveRenderInfo points to a different entity. Draw only that player here.
+        PlayerEntity player = mc.player;
+        Vector3d eye = camera.getPosition();
+        if (player.isAlive() && !player.isSpectator() && player.distanceToSqr(eye) <= 64.0D * 64.0D) {
+            fbo.bindWrite(true);
+            RenderHelper.setupLevel(view.last().pose());
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            double x = MathHelper.lerp(partialTicks, player.xOld, player.getX()) - eye.x;
+            double y = MathHelper.lerp(partialTicks, player.yOld, player.getY()) - eye.y;
+            double z = MathHelper.lerp(partialTicks, player.zOld, player.getZ()) - eye.z;
+            float yaw = rotLerp(player.yRotO, player.yRot, partialTicks);
+            int light = mc.getEntityRenderDispatcher().getPackedLightCoords(player, partialTicks);
+            mc.getEntityRenderDispatcher().render(player, x, y, z, yaw, partialTicks, view,
+                    mc.renderBuffers().bufferSource(), light);
+            mc.renderBuffers().bufferSource().endBatch();
         }
     }
 
@@ -381,88 +497,28 @@ public class CameraRenderManager {
         RenderSystem.popMatrix();
     }
 
-    @SubscribeEvent
-    public static void onRenderCameraPlayer(RenderWorldLastEvent event) {
-        if (!isRenderingCamera) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
-
-        if (activeFbo != null) activeFbo.bindWrite(true);
-
-        Vector3d camPos = mc.gameRenderer.getMainCamera().getPosition();
-        MatrixStack ms = event.getMatrixStack();
-        float pt = event.getPartialTicks();
-
-        RenderHelper.setupLevel(ms.last().pose());
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.enableTexture();
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-
-        IRenderTypeBuffer.Impl buffer = mc.renderBuffers().bufferSource();
-        double maxEntityDistSqr = 128.0D * 128.0D;
-
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity == null || !entity.isAlive() || entity == dummyCameraEntity) continue;
-            if (entity.distanceToSqr(camPos) > maxEntityDistSqr) continue;
-
-            double ex = MathHelper.lerp(pt, entity.xo, entity.getX());
-            double ey = MathHelper.lerp(pt, entity.yo, entity.getY());
-            double ez = MathHelper.lerp(pt, entity.zo, entity.getZ());
-            float eYaw = MathHelper.lerp(pt, entity.yRotO, entity.yRot);
-
-            int light = mc.getEntityRenderDispatcher().getPackedLightCoords(entity, pt);
-            mc.getEntityRenderDispatcher().render(entity, ex - camPos.x, ey - camPos.y, ez - camPos.z, eYaw, pt, ms, buffer, light);
+    private static void setMainRenderTarget(Minecraft mc, Framebuffer target) {
+        try {
+            MAIN_RENDER_TARGET_FIELD.set(mc, target);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException("Unable to switch camera framebuffer", exception);
         }
-
-        for (TileEntity te : mc.level.blockEntityList) {
-            if (te == null || te.isRemoved()) continue;
-            BlockPos pos = te.getBlockPos();
-            if (camPos.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > maxEntityDistSqr) continue;
-
-            ms.pushPose();
-            ms.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
-            TileEntityRendererDispatcher.instance.render(te, pt, ms, buffer);
-            ms.popPose();
-        }
-
-        for (ScreenTileEntity screen : ScreenTileEntity.CLIENT_SCREENS) {
-            if (screen == null || screen.isRemoved()) continue;
-            BlockPos pos = screen.getBlockPos();
-            if (camPos.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > maxEntityDistSqr) continue;
-
-            ms.pushPose();
-            ms.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
-            TileEntityRendererDispatcher.instance.render(screen, pt, ms, buffer);
-            ms.popPose();
-        }
-
-        for (CameraTileEntity otherCam : CameraTileEntity.CLIENT_CAMERAS) {
-            if (otherCam == null || otherCam.isRemoved()) continue;
-            BlockPos pos = otherCam.getBlockPos();
-            if (pos.equals(activeCameraPos)) continue;
-            if (camPos.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > maxEntityDistSqr) continue;
-
-            ms.pushPose();
-            ms.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
-            TileEntityRendererDispatcher.instance.render(otherCam, pt, ms, buffer);
-            ms.popPose();
-        }
-
-        buffer.endBatch();
     }
 
     @SubscribeEvent
     public static void onClientLogout(ClientPlayerNetworkEvent.LoggedOutEvent event) {
         BroadcastEndScreenManager.reset();
         isRenderingCamera = false;
-        activeFbo = null;
         activeCameraPos = null;
         dummyCameraEntity = null;
         VISIBLE_CIRCUITS.clear();
         CIRCUIT_CAMERAS.clear();
         LAST_RENDERED_CAM_ID.clear();
+        READY_TEXTURES.clear();
+        currentWorld = null;
+        lastScheduledCircuit = null;
+        nextCaptureNanos = 0;
+        nextErrorLogNanos = 0;
         for (Framebuffer fbo : CIRCUIT_FBOS.values()) {
             if (fbo != null) {
                 fbo.destroyBuffers();
@@ -479,13 +535,4 @@ public class CameraRenderManager {
         return current + diff * factor;
     }
 
-    @SubscribeEvent
-    public static void onRenderHand(RenderHandEvent event) {
-        if (isRenderingCamera) event.setCanceled(true);
-    }
-
-    @SubscribeEvent
-    public static void onFovModifier(EntityViewRenderEvent.FOVModifier event) {
-        if (isRenderingCamera) event.setFOV(activeCameraFov);
-    }
 }

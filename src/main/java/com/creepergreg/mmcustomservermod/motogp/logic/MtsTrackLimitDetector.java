@@ -31,8 +31,10 @@ public final class MtsTrackLimitDetector {
 
     private static final Map<UUID, Contact> CONTACTS = new HashMap<>();
     private static final class Contact {
-        final boolean wasOutside,xAxis; final double before,plane;
-        Contact(boolean outside,boolean xAxis,double before,double plane) {this.wasOutside=outside;this.xAxis=xAxis;this.before=before;this.plane=plane;}
+        final boolean wasOutside,wasInPits,xAxis; final double before,plane;
+        Contact(boolean outside,boolean inPits,boolean xAxis,double before,double plane) {
+            this.wasOutside=outside;this.wasInPits=inPits;this.xAxis=xAxis;this.before=before;this.plane=plane;
+        }
     }
     private static final Map<UUID, double[]> LAST_POSITION = new HashMap<>();
 
@@ -109,16 +111,18 @@ public final class MtsTrackLimitDetector {
             double plane=xAxis?first.getX()+0.5D:first.getZ()+0.5D;
             double before=xAxis?previous[0]:previous[2];
             if(Math.abs(before-plane)<0.00001D) before=plane-Math.signum(xAxis?x-previous[0]:z-previous[2])*0.001D;
-            contact=new Contact(RaceSafetyManager.isOutside(id),xAxis,before,plane);CONTACTS.put(id,contact);
-            if(!contact.wasOutside) {
-                if (RaceSafetyManager.inPits(id)) RaceSafetyManager.pitLaneTrackLimit(player);
-                else RaceSafetyManager.outside(player,true);
-            }
+            // Touching/standing on the track-limit block is not an excursion.
+            // Record the approach and decide only after the player clears it.
+            contact=new Contact(RaceSafetyManager.isOutside(id),RaceSafetyManager.inPits(id),xAxis,before,plane);
+            CONTACTS.put(id,contact);
         }
         if(contact!=null && !touching) {
-            if (RaceSafetyManager.inPits(id)) { CONTACTS.remove(id); return; }
             boolean crossed=RaceSafetyRules.crossed(contact.before,contact.xAxis?x:z,contact.plane);
-            RaceSafetyManager.outside(player,RaceSafetyRules.outsideAfterContact(contact.wasOutside,crossed));
+            if (contact.wasInPits) {
+                if (crossed) RaceSafetyManager.pitLaneTrackLimit(player);
+            } else {
+                RaceSafetyManager.outside(player,RaceSafetyRules.outsideAfterContact(contact.wasOutside,crossed));
+            }
             CONTACTS.remove(id);
         }
     }
@@ -171,7 +175,7 @@ public final class MtsTrackLimitDetector {
         return mtsReflectionAvailable;
     }
 
-    private static double[] getMtsVehiclePosition(ServerPlayerEntity player) {
+    static double[] getMtsVehiclePosition(ServerPlayerEntity player) {
         if (!ensureMtsReflection()) {
             return null;
         }

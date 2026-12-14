@@ -1,6 +1,8 @@
 package com.creepergreg.mmcustomservermod.client.renderer;
 
+import com.creepergreg.mmcustomservermod.broadcast.BroadcastRegistries;
 import com.creepergreg.mmcustomservermod.broadcast.client.CameraRenderManager;
+import net.minecraft.client.gui.FontRenderer;
 import com.creepergreg.mmcustomservermod.broadcast.client.OfflineScreenManager;
 import com.creepergreg.mmcustomservermod.client.OnlineImageManager;
 import com.creepergreg.mmcustomservermod.tileentity.ScreenTileEntity;
@@ -9,12 +11,15 @@ import com.mojang.blaze3d.vertex.IVertexBuilder;
 import net.minecraft.block.HorizontalBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.util.Direction;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.util.math.vector.Vector3f;
 
 public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntity> {
@@ -33,10 +38,25 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
 
     @Override
     public void render(ScreenTileEntity te, float partialTicks, MatrixStack matrixStack, IRenderTypeBuffer buffer, int combinedLight, int combinedOverlay) {
+        if (!isInViewerRange(te)) return;
         if (!CameraRenderManager.isRenderingCamera) {
             te.lastRenderedFrame = ScreenFallbackRenderer.currentFrame;
         }
         renderScreenGeometry(te, matrixStack, buffer, combinedLight);
+    }
+
+    static boolean isInViewerRange(ScreenTileEntity te) {
+        ActiveRenderInfo camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vector3d eye = camera.getPosition();
+        Vector3f forward = camera.getLookVector();
+        BlockPos pos = te.getBlockPos();
+        double dx = pos.getX() + 0.5D - eye.x;
+        double dy = pos.getY() + 0.5D - eye.y;
+        double dz = pos.getZ() + 0.5D - eye.z;
+        // A screen can extend beyond its own block, so allow for all of its geometry.
+        double radius = Math.abs(te.getDisplayWidth()) / 2.0D
+                + Math.abs(te.getDisplayHeight()) + Math.abs(te.getDepthOffset()) / 16.0D + 2.0D;
+        return dx * forward.x() + dy * forward.y() + dz * forward.z() >= -radius;
     }
 
     public static void renderScreenGeometry(ScreenTileEntity te, MatrixStack matrixStack, IRenderTypeBuffer buffer, int combinedLight) {
@@ -55,7 +75,13 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
         ResourceLocation displayTexture = null;
         boolean isLiveCameraTexture = false;
 
-        if (isBroadcast) {
+        boolean broadcastDisabled = isBroadcast && !BroadcastRegistries.LIVE_SCREENS_ENABLED;
+        if (broadcastDisabled) {
+            displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
+        } else if (isBroadcast && CameraRenderManager.isRenderingCamera) {
+            // Never sample a live feed while drawing a camera feed.
+            displayTexture = FRAME_TEXTURE;
+        } else if (isBroadcast) {
             displayTexture = com.creepergreg.mmcustomservermod.broadcast.client.BroadcastEndScreenManager
                     .getTexture(te.getBroadcastCircuitId());
             if (displayTexture == null) {
@@ -64,12 +90,11 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
                 if (!hasCameras) {
                     displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
                 } else {
-                    if (!CameraRenderManager.isRenderingCamera) {
-                        CameraRenderManager.markCircuitVisible(te.getBroadcastCircuitId());
-                        displayTexture = CameraRenderManager.getBroadcastTexture(te.getBroadcastCircuitId());
-                        isLiveCameraTexture = true;
-                    } else {
-                        displayTexture = FRAME_TEXTURE;
+                    CameraRenderManager.markCircuitVisible(te.getBroadcastCircuitId());
+                    displayTexture = CameraRenderManager.getBroadcastTexture(te.getBroadcastCircuitId());
+                    isLiveCameraTexture = displayTexture != null;
+                    if (!isLiveCameraTexture) {
+                        displayTexture = OfflineScreenManager.getOfflineTexture(te.getBroadcastCircuitId());
                     }
                 }
             }
@@ -127,6 +152,19 @@ public class ScreenTileEntityRenderer extends TileEntityRenderer<ScreenTileEntit
             addVertex(screenBuilder, matrixStack, width, 0.0F,   screenZ, 1.0F, vBottom, 0, 0, 1, FULL_BRIGHT);
             addVertex(screenBuilder, matrixStack, width, height, screenZ, 1.0F, vTop,    0, 0, 1, FULL_BRIGHT);
             addVertex(screenBuilder, matrixStack, 0.0F,  height, screenZ, 0.0F, vTop,    0, 0, 1, FULL_BRIGHT);
+        }
+
+        if (broadcastDisabled && width > 0.0F && height > 0.0F) {
+            FontRenderer font = Minecraft.getInstance().font;
+            String message = "Les écrans sont désactivés pour le moment";
+            int textWidth = font.width(message);
+            float scale = Math.min(width * 0.85F / textWidth, height * 0.2F / font.lineHeight);
+            matrixStack.pushPose();
+            matrixStack.translate(width / 2.0F, height / 2.0F, frontZ + 0.004F);
+            matrixStack.scale(scale, -scale, scale);
+            font.drawInBatch(message, -textWidth / 2.0F, -font.lineHeight / 2.0F,
+                    0xFFFFFFFF, false, matrixStack.last().pose(), buffer, false, 0, FULL_BRIGHT);
+            matrixStack.popPose();
         }
 
         matrixStack.popPose();

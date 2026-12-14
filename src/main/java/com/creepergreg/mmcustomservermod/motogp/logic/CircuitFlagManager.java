@@ -44,6 +44,11 @@ public class CircuitFlagManager {
         applyCircuitFlag(world, hashtag, state, false);
     }
 
+    /** Explicit Race Direction command: the operator-selected flag overrides the current flag. */
+    public static void forceCircuitFlag(World world, String hashtag, FlagPanelTileEntity.FlagState state) {
+        applyCircuitFlag(world, hashtag, state, true);
+    }
+
     /** Replace a flag only when the expected, lower-level condition has cleared. */
     public static boolean replaceCircuitFlag(World world, String hashtag,
                                               FlagPanelTileEntity.FlagState expected,
@@ -100,6 +105,19 @@ public class CircuitFlagManager {
 
     public static FlagPanelTileEntity.FlagState getCircuitFlag(String hashtag) {
         return circuitFlags.getOrDefault(normalizeCircuitId(hashtag), FlagPanelTileEntity.FlagState.OFF);
+    }
+
+    /**
+     * Default panels mirror the active circuit. This lookup is also used when
+     * a chunk is loaded later, so unloaded panels catch up without forcing
+     * Minecraft to load their chunks when a flag changes.
+     */
+    public static FlagPanelTileEntity.FlagState getPanelFlag(String circuitId) {
+        String panelCircuit = normalizeCircuitId(circuitId);
+        if (panelCircuit.isEmpty() || "default".equals(panelCircuit)) {
+            return getCircuitFlag(GPManager.getCurrentHashtag());
+        }
+        return getCircuitFlag(circuitId);
     }
 
     public static boolean isRedFlagActive() {

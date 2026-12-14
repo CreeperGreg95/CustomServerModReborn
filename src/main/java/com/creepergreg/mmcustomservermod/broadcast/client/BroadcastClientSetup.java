@@ -13,7 +13,6 @@ public class BroadcastClientSetup {
 
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            CameraRenderManager.detectGpuProfile();
             ClientRegistry.bindTileEntityRenderer(
                     BroadcastRegistries.CAMERA_TILE.get(),
                     CameraTileEntityRenderer::new

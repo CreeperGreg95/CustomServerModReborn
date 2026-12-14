@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 
 public class ClientRaceData {
+    public static int speedometerBps;
     public static String category = "MotoGP";
     public static String session  = "";
     public static String gpName   = "#SanMarinoGP";

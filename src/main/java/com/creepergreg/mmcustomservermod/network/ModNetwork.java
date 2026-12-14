@@ -11,7 +11,7 @@ public class ModNetwork {
     private static final Logger LOGGER = LogManager.getLogger("CustomServerModNetwork");
     private static boolean packetsRegistered = false;
 
-    private static final String PROTOCOL_VERSION = "4";
+    private static final String PROTOCOL_VERSION = "5";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mmcustomservermod", "main"),
@@ -101,6 +101,9 @@ public class ModNetwork {
                 .encoder(PacketPresentationState::encode).decoder(PacketPresentationState::decode)
                 .consumer(PacketPresentationState::handle).add();
         CHANNEL.messageBuilder(PacketSafetyState.class,nextId(),net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT).encoder(PacketSafetyState::encode).decoder(PacketSafetyState::decode).consumer(PacketSafetyState::handle).add();
+        CHANNEL.messageBuilder(PacketSpeedometer.class, nextId(), net.minecraftforge.fml.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PacketSpeedometer::encode).decoder(PacketSpeedometer::decode)
+                .consumer(PacketSpeedometer::handle).add();
         packetsRegistered = true;
         LOGGER.info("[CSM] Canal mmcustomservermod:main : {} paquets enregistres, PacketSyncRaceState present (ID 5).", packetId);
     }

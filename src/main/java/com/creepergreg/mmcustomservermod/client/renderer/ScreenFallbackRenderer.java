@@ -44,7 +44,7 @@ public class ScreenFallbackRenderer {
             }
 
             // Vérifie que le chunk de l'écran est bien chargé sur le client
-            if (!mc.level.hasChunkAt(pos)) continue;
+            if (!mc.level.hasChunkAt(pos) || !ScreenTileEntityRenderer.isInViewerRange(te)) continue;
 
             int light = WorldRenderer.getLightColor(mc.level, pos);
 

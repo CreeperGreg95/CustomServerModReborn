@@ -1,5 +1,6 @@
 package com.creepergreg.mmcustomservermod.broadcast.server;
 
+import com.creepergreg.mmcustomservermod.broadcast.BroadcastRegistries;
 import com.creepergreg.mmcustomservermod.broadcast.network.BroadcastNetwork;
 import com.creepergreg.mmcustomservermod.broadcast.network.PacketSyncCircuitCameras;
 import com.creepergreg.mmcustomservermod.broadcast.tileentity.CameraTileEntity;
@@ -40,6 +41,7 @@ public class CircuitDirectorManager {
     }
 
     public static void registerCamera(CameraTileEntity cam) {
+        if (!BroadcastRegistries.LIVE_SCREENS_ENABLED) return;
         if (cam.getCircuitId() == null || cam.getCircuitId().isEmpty()) return;
         CAMERAS_BY_CIRCUIT.computeIfAbsent(cam.getCircuitId(), k -> ConcurrentHashMap.newKeySet()).add(cam);
     }
@@ -66,6 +68,7 @@ public class CircuitDirectorManager {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (!BroadcastRegistries.LIVE_SCREENS_ENABLED) return;
         if (event.phase != TickEvent.Phase.END) return;
         if (++tickCounter % 4 != 0) return;
 

@@ -113,15 +113,19 @@ public class PenaltyManager {
         RaceStateManager.INSTANCE.syncToAll();
     }
 
-    public static void addSpeedLimitLLP(ServerPlayerEntity player) {
-        if (player == null || !canReceiveDuringLiveSession()) return;
+    public static boolean addSpeedLimitLLP(ServerPlayerEntity player, int speedBps) {
+        if (player == null || !canReceiveDuringLiveSession()) return false;
         rememberPlayer(player);
         UUID id = player.getUUID();
         pendingLLP.merge(id, 1, Integer::sum);
         lapsSinceLLPReceived.put(id, 0);
-        RaceDirectionAnnouncements.speedLimit(riderNumber(player), player.getName().getString());
-        player.sendMessage(new StringTextComponent("§c[MotoGP] Pit lane speed limit exceeded (30 B/s) — 1 Long Lap Penalty"), id);
-        RaceStateManager.INSTANCE.syncToAll();
+        if (raceSessionActive()) {
+            RaceDirectionAnnouncements.speedLimit(riderNumber(player), player.getName().getString(), speedBps);
+            player.sendMessage(new StringTextComponent("§c[MotoGP] Pit lane speed limit exceeded: "
+                    + speedBps + " B/s (limit " + RaceSpeedometer.PIT_LIMIT_BPS + " B/s) — 1 Long Lap Penalty"), id);
+            RaceStateManager.INSTANCE.syncToAll();
+        }
+        return true;
     }
 
     public static void validateLLP(ServerPlayerEntity player) {

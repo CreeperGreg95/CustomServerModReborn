@@ -80,7 +80,7 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
             CircuitFlagManager.registerPanel(this.circuitId, this.worldPosition);
 
             // CORRECTION ANTI-DEADLOCK : Mise à jour interne de la variable sans appeler sendBlockUpdated pendant le chargement
-            FlagState activeState = CircuitFlagManager.getCircuitFlag(this.circuitId);
+            FlagState activeState = CircuitFlagManager.getPanelFlag(this.circuitId);
             if (activeState != null && activeState != this.flagState) {
                 this.flagState = activeState;
                 this.setChanged();
@@ -149,7 +149,7 @@ public class FlagPanelTileEntity extends TileEntity implements ITickableTileEnti
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
 
-            FlagState activeState = CircuitFlagManager.getCircuitFlag(this.circuitId);
+            FlagState activeState = CircuitFlagManager.getPanelFlag(this.circuitId);
             if (activeState != null) {
                 this.setFlagState(activeState);
             }

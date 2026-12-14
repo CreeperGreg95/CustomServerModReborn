@@ -38,9 +38,10 @@ public final class RaceDirectionAnnouncements {
                 new PacketRaceDirectionBanner("RACE DIRECTION", message, 10 * 20));
     }
 
-    public static void speedLimit(int number, String riderName) {
+    public static void speedLimit(int number, String riderName, int speedBps) {
         send("MotoGP STEWARDS", rider(number, riderName)
-                + " : Speed Limit 30 B/s exceeded — 1 LONG LAP PENALTY", 9);
+                + " : Speed Limit exceeded (" + speedBps + " B/s, limit "
+                + RaceSpeedometer.PIT_LIMIT_BPS + " B/s) — 1 LONG LAP PENALTY", 9);
     }
 
     public static void blackFlag(String riderName, String reason) {
